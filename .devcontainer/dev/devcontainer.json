@@ -52,5 +52,5 @@
       }
     }
   },
-  "postCreateCommand": "node \"$DEV_ENV_DIR/.devcontainer/dev/post-create.ts\""
+  "postCreateCommand": "node \"$DEV_ENV_DIR/scripts/container/post-create.ts\""
 }

@@ -1,4 +1,4 @@
-import { workspaceCredentialsDirectory } from './workspace-credentials.ts';
+import { workspaceCredentialsDirectory } from './lib/workspace-credentials.ts';
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';

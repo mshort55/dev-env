@@ -1,6 +1,6 @@
 import { writeFile } from 'node:fs/promises';
 import kdbx from 'kdbxweb';
-import { credentials } from '../../scripts/keepass.ts';
+import { credentials } from '../../scripts/lib/keepass.ts';
 
 type FixtureEntry = { title: string; password?: string; notes?: string; attachment?: Uint8Array };
 

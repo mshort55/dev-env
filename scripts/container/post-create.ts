@@ -42,7 +42,7 @@ run(
   '-D',
   '-m',
   '755',
-  join(repo, '.devcontainer/dev/dev-keys.ts'),
+  join(repo, 'scripts/dev-keys.ts'),
   join(home, '.local/bin/dev-keys.ts'),
 );
 run('ln', '-sfn', 'dev-keys.ts', join(home, '.local/bin/dev-keys'));
@@ -123,6 +123,6 @@ appendFileSync(
   bashrc,
   `
 # Import the shared headless keyring session in this terminal.
-source <(node "$DEV_ENV_DIR/.devcontainer/dev/keyring.ts")
+source <(node "$DEV_ENV_DIR/scripts/container/keyring.ts")
 `,
 );

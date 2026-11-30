@@ -23,7 +23,13 @@ function workstation(t: TestContext) {
   ]) {
     mkdirSync(dir, { recursive: true });
   }
-  cpSync(join(source, '.devcontainer/dev'), join(repo, '.devcontainer/dev'), { recursive: true });
+  for (const path of [
+    '.devcontainer/dev/devcontainer.json',
+    'scripts/container',
+    'scripts/dev-keys.ts',
+  ]) {
+    cpSync(join(source, path), join(repo, path), { recursive: true });
+  }
   const env = {
     HOME: home,
     PATH: [bin, dirname(process.execPath), '/usr/local/bin', '/usr/bin', '/bin'].join(':'),

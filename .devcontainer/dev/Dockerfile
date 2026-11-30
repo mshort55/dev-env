@@ -80,7 +80,7 @@ RUN curl -fsSL --retry 3 "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_
     tar -xJf /tmp/node.tar.xz --strip-components=1 -C /usr/local && \
     rm /tmp/node.tar.xz && test "$(node --version)" = "v${NODE_VERSION}"
 
-COPY .devcontainer/dev/install-tools.ts /usr/local/lib/dev-env/install-tools.ts
+COPY scripts/container/install-tools.ts /usr/local/lib/dev-env/install-tools.ts
 RUN node /usr/local/lib/dev-env/install-tools.ts system
 
 RUN useradd -m -s /bin/bash -u ${CONTAINER_UID} ${CONTAINER_USER} && \

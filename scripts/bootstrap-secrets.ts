@@ -1,4 +1,4 @@
-import { workspaceCredentialsDirectory } from './workspace-credentials.ts';
+import { workspaceCredentialsDirectory } from './lib/workspace-credentials.ts';
 import {
   existsSync,
   openSync,
@@ -18,7 +18,7 @@ import { createInterface } from 'node:readline';
 import { ReadStream } from 'node:tty';
 import { Writable } from 'node:stream';
 import kdbx from 'kdbxweb';
-import { loadKeePass } from './keepass.ts';
+import { loadKeePass } from './lib/keepass.ts';
 
 async function unlock(path: string) {
   let tty: ReadStream | undefined;

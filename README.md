@@ -21,7 +21,7 @@ KeePass-based credential setup.
      checkout where it will be mounted at `DEV_ENV_DIR` (default `/Repos/dev-env`).
      Place the Jira MCP checkout directly under `HOST_REPOS_DIR` as `jira-mcp-server_stolostron`.
      Keep `REPOS_DIR_NAME=Repos` so the Jira checkout is available at the exact
-     path used by [post-create.ts](.devcontainer/dev/post-create.ts),
+     path used by [post-create.ts](scripts/container/post-create.ts),
      `/Repos/jira-mcp-server_stolostron`.
 
 4. Open this repository in VS Code and choose **Reopen in Container**.
@@ -35,7 +35,7 @@ If you change `WORKSPACE_DIR_NAME`, also update `workspaceFolder` in
 Host directories mounted by [compose.yml](.devcontainer/dev/compose.yml) persist
 across rebuilds. Other container-local files may be lost when rebuilding.
 
-[post-create.ts](.devcontainer/dev/post-create.ts) configures each new container.
+[post-create.ts](scripts/container/post-create.ts) configures each new container.
 It copies some user settings from the workspace directory, replacing local copies.
 Edit the source files in the workspace directory to keep changes across rebuilds. This setup does not
 rerun on ordinary container restarts.
@@ -54,7 +54,7 @@ for Claude Code or `node scripts/setup-jira-mcp.ts` for Codex from the checkout.
 
 - Keep shared configuration defaults in `.env.example` and local values in `.env`.
 - The [Dockerfile](.devcontainer/dev/Dockerfile) installs Node and runs
-  [install-tools.ts](.devcontainer/dev/install-tools.ts) to install workstation tools.
+  [install-tools.ts](scripts/container/install-tools.ts) to install workstation tools.
   Editor extensions and container features live in `devcontainer.json`.
 - Keep dependency lockfiles in sync when updating versions, then rebuild the
   container to apply image or setup changes.
