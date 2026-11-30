@@ -116,7 +116,6 @@ async function checkStartup(label: string) {
       'get_drive_file_download_url',
       'get_drive_file_permissions',
       'get_drive_shareable_link',
-      'get_page',
       'get_presentation',
       'get_spreadsheet_info',
       'inspect_doc_structure',

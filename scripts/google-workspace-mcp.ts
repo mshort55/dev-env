@@ -1,6 +1,6 @@
 import { workspaceCredentialsDirectory } from './workspace-credentials.ts';
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
@@ -47,7 +47,7 @@ process.execve(
     'env',
     'uvx',
     '--python',
-    '/usr/bin/python3',
+    readFileSync(join(repo, '.python-version'), 'utf8').trim(),
     '--constraints',
     join(repo, 'requirements/workspace-mcp.txt'),
     `workspace-mcp@${version}`,

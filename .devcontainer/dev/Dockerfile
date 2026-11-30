@@ -1,6 +1,6 @@
 # Ubuntu 24.04 LTS
-# Ubuntu 24.04 image checked 2026-10-27.
-FROM ubuntu@sha256:24737cef17f4e22b1977df7d9a05e77c4e28b7da5b8911f8d8ccda136bf3573c
+# Ubuntu 24.04 image checked 2026-11-30.
+FROM ubuntu@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b
 
 ARG ATUIN_VERSION
 ARG BUF_VERSION
@@ -88,7 +88,7 @@ RUN useradd -m -s /bin/bash -u ${CONTAINER_UID} ${CONTAINER_USER} && \
 
 USER ${CONTAINER_USER}
 
-ENV PATH="/home/${CONTAINER_USER}/.cargo/bin:$PATH"
+ENV PATH="/home/${CONTAINER_USER}/.local/share/dev-env/jira-venv/bin:/home/${CONTAINER_USER}/.cargo/bin:$PATH"
 
 RUN node /usr/local/lib/dev-env/install-tools.ts user
 

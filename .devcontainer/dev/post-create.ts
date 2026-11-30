@@ -48,18 +48,24 @@ if (workspaceName && existsSync(join(cliPrefix, 'package.json'))) {
       : 'WORKSPACE_DIR_NAME is unset; skipping npm CLIs',
   );
 }
+const jiraVenv = join(home, '.local/share/dev-env/jira-venv');
+run('uv', 'venv', '--clear', jiraVenv);
 run(
-  'pip3',
+  'uv',
+  'pip',
   'install',
-  '--break-system-packages',
+  '--python',
+  join(jiraVenv, 'bin/python'),
   '--require-hashes',
   '-r',
   join(repo, 'requirements/jira-mcp.txt'),
 );
 run(
-  'pip3',
+  'uv',
+  'pip',
   'install',
-  '--break-system-packages',
+  '--python',
+  join(jiraVenv, 'bin/python'),
   '--no-deps',
   '--no-build-isolation',
   '-e',

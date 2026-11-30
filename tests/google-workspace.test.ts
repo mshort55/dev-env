@@ -43,7 +43,7 @@ test('launcher imports existing quoted credentials and starts only the read-only
     "test ' value",
     join(directory, 'credentials-read-only'),
     '--python',
-    '/usr/bin/python3',
+    '3.15.2',
     '--constraints',
     join(process.cwd(), 'requirements/workspace-mcp.txt'),
     'workspace-mcp@2.2.1',

@@ -15,7 +15,7 @@ The devcontainer runs `node scripts/setup-google-workspace-mcp.ts` during post-c
 
 ## Driving it with verify-dev-env
 
-Preconditions: Run `npm ci` with the pinned Node version. Install Codex, uv and uvx on PATH and provide `/usr/bin/python3` and network access.
+Preconditions: Run `npm ci` with the pinned Node version. Install Codex, uv and uvx on PATH and allow uv to install the interpreter pinned in `.python-version`.
 
 - **Register and upgrade.** Run `npm run check -- mcp`. The drive checks clean registration, then seeds the old Bash registration, an unrelated server and disposable credentials. Two setup runs must preserve the credentials, permissions and unrelated server.
 - **Inspect the registration.** Read `setup.log` in the printed evidence directory for setup output and Codex's saved command. The drive starts the server from that registration and records the advertised tools in `tools.json`.

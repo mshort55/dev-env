@@ -15,7 +15,7 @@ Codex runs `node scripts/google-workspace-mcp.ts` from the path saved by [Google
 
 ## Driving it with verify-dev-env
 
-Preconditions: Run `npm ci` with the pinned Node version. Install Codex, uv and uvx on PATH and provide `/usr/bin/python3` and network access.
+Preconditions: Run `npm ci` with the pinned Node version. Install Codex, uv and uvx on PATH and allow uv to install the interpreter pinned in `.python-version`.
 
 - **Exercise the launcher.** Run `npm run check -- mcp`. The drive checks the missing file, missing ID and missing secret before starting the saved command with disposable credentials.
 - **Inspect the server.** Open `tools.json` in the printed evidence directory to inspect the advertised tools. The drive checks the read-only inventory and writes `result.txt` after removing the scratch home.

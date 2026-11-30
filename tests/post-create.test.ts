@@ -56,7 +56,7 @@ function workstation(t: TestContext) {
       stdio: 'pipe',
     });
   }
-  for (const tool of ['sudo', 'pip3', 'curl', 'atuin']) {
+  for (const tool of ['sudo', 'uv', 'curl', 'atuin']) {
     writeFileSync(join(bin, tool), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   }
   for (const tool of ['kubectl', 'oc', 'gh']) {

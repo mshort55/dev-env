@@ -13,11 +13,11 @@
     "verify": "node verifications/verify.ts"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.8",
+    "@biomejs/biome": "2.6.9",
     "@modelcontextprotocol/sdk": "1.32.2",
-    "@types/node": "24.19.2",
+    "@types/node": "24.19.4",
     "node-pty": "1.1.0",
-    "typescript": "6.0.3"
+    "typescript": "7.0.2"
   },
   "dependencies": {
     "@node-rs/argon2": "2.2.2",

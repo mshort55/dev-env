@@ -19,7 +19,7 @@ Paths are relative to the checkout root. The container files below are in `.devc
 | `package.json` and `package-lock.json` | Exact npm dependencies, dev dependencies, overrides, and resolved indirect versions. Preserve override intent and keep `@types/node` on 24.x. Resolve with npm under the selected Node runtime, then run `npm ci`. |
 | `requirements/workspace-mcp.in` → `requirements/workspace-mcp.txt` | Workspace MCP direct version and hashed Python dependency lock. Match the direct requirement to `WORKSPACE_MCP_VERSION` in the workstation defaults. [Python procedure](procedures.md#python-runtime-and-locks) |
 | `/Repos/jira-mcp-server_stolostron/pyproject.toml` + `requirements/jira-build.in` → `requirements/jira-mcp.txt` | The checked-out Jira server supplies runtime requirements. The local input adds build dependencies. Their generated lock pins packages and hashes. [Jira procedure](procedures.md#jira-checkout) |
-| `.github/workflows/verify.yml` | **Actions** use full commit SHAs with release comments. Resolve stable tags to commits and update every use. **Runners** stay on Ubuntu 24.04 ARM. **Python** appears in setup-uv and Jira venv creation. **Jira** uses a separate fetch SHA that must match the verified sibling checkout. Node and uv read the workstation defaults. |
+| `.github/workflows/verify.yml` | **Actions** use full commit SHAs with release comments. Resolve stable tags to commits and update every use. **Runners** stay on Ubuntu 24.04 ARM. **Python** comes from `.python-version` for setup-uv and Jira venv creation. **Jira** uses a separate fetch SHA that must match the verified sibling checkout. Node and uv read the workstation defaults. |
 
 ## Run the update
 
