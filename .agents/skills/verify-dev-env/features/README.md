@@ -41,3 +41,4 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 - [Container image](./container-image.md) covers building the dev image from `.env.example` and removing the verify tag without starting the `dev` container.
 - [Google Workspace MCP launcher](./google-workspace-mcp.md) covers a missing credential file, an incomplete credential file, and the handoff to `workspace-mcp`.
 - [Register Google Workspace MCP](./setup-google-workspace-mcp.md) covers installing the tool into a scratch uv directory and registering it with Codex under `CODEX_HOME`.
+- [Jira MCP](./jira-mcp.md) covers registration and server startup through Claude Code and Codex against a disposable Jira endpoint.
