@@ -37,6 +37,15 @@ run('sudo', 'apt-get', 'update', '-qq');
 
 const cliPrefix = join(workspace, 'npm-clis');
 const paths = [join(home, '.local/bin'), join(home, 'go/bin')];
+run(
+  'install',
+  '-D',
+  '-m',
+  '755',
+  join(repo, '.devcontainer/dev/dev-keys.ts'),
+  join(home, '.local/bin/dev-keys.ts'),
+);
+run('ln', '-sfn', 'dev-keys.ts', join(home, '.local/bin/dev-keys'));
 if (workspaceName) paths.unshift(join(cliPrefix, 'node_modules/.bin'));
 process.env.PATH = [...paths, process.env.PATH].join(':');
 if (workspaceName && existsSync(join(cliPrefix, 'package.json'))) {
