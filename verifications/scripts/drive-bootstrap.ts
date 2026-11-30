@@ -114,7 +114,7 @@ export async function driveBootstrap(scratch: string, evidence: string) {
       '--expect',
       'Google Workspace MCP credentials configured',
       '--expect',
-      'All secrets configured successfully!',
+      'Credential refresh complete.',
     ],
     0,
   );

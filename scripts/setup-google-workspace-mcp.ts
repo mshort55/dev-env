@@ -1,10 +1,10 @@
-import { workspaceCredentialsDirectory } from './lib/workspace-credentials.ts';
+import { workspaceCredentialsDirectory, workspaceRuntime } from './lib/workspace-credentials.ts';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, readFileSync, mkdirSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 
-const repo = resolve(process.env.DEV_ENV_DIR || join(import.meta.dirname, '..'));
+const { repo, version, pythonArgs } = workspaceRuntime();
 const directory = workspaceCredentialsDirectory();
 process.env.PATH = `${join(homedir(), '.local/bin')}:${process.env.PATH}`;
 
@@ -24,7 +24,7 @@ function run(command: string, args: string[], input?: Buffer) {
   if (result.error) throw result.error;
   if (result.status !== 0) process.exit(result.status ?? 1);
 }
-const version = required('WORKSPACE_MCP_VERSION');
+
 const probe = spawnSync('uv', ['--version'], { stdio: 'ignore' });
 if ((probe.error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') {
   const url = `https://astral.sh/uv/${required('UV_VERSION')}/install.sh`;
@@ -33,16 +33,7 @@ if ((probe.error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') {
   if (installer.status !== 0) process.exit(installer.status ?? 1);
   run('sh', [], installer.stdout);
 }
-run('uv', [
-  'tool',
-  'install',
-  '--force',
-  '--python',
-  readFileSync(join(repo, '.python-version'), 'utf8').trim(),
-  '--constraints',
-  join(repo, 'requirements/workspace-mcp.txt'),
-  `workspace-mcp==${version}`,
-]);
+run('uv', ['tool', 'install', '--force', ...pythonArgs, `workspace-mcp==${version}`]);
 for (const path of [directory, join(directory, 'credentials-read-only')]) {
   mkdirSync(path, { recursive: true, mode: 0o700 });
   chmodSync(path, 0o700);

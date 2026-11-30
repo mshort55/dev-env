@@ -5,6 +5,9 @@ import {
   existsSync,
   mkdtempSync,
   readdirSync,
+  symlinkSync,
+  lstatSync,
+  linkSync,
   readFileSync,
   rmSync,
   statSync,
@@ -103,7 +106,7 @@ test('interactive refresh retries, opens a KeePass database and installs its bin
   const { output, status } = refresh(home, ['incorrect-master', fixturePassword]);
   assert.equal(status, 0, output);
   assert.match(output, /Incorrect password. 2 attempt\(s\) remaining/);
-  assert.match(output, /All secrets configured successfully!/);
+  assert.match(output, /Credential refresh complete.*Failed: 0/);
   const path = join(home, '.config/gcloud/credentials.db');
   assert.deepEqual([...readFileSync(path)], [0, 255, 42]);
   assert.equal(statSync(path).mode & 0o777, 0o600);
@@ -129,7 +132,7 @@ test('refresh rotates private OAuth credentials and preserves the last complete 
           ],
     );
     const result = refresh(home, [fixturePassword]);
-    assert.equal(result.status, 0, result.output);
+    assert.equal(result.status, value === '' ? 1 : 0, result.output);
     if (value === undefined) {
       assert.ok(result.output.includes(client + ' entry not found'));
       assert.ok(result.output.includes(secret + ' entry not found'));
@@ -175,7 +178,12 @@ test('refresh installs scoped files, shell settings and Git identity from known 
     { title: 'enmaas_key', password: "test' ()\nsecond line" },
     ...files.map((title) => ({ title, password: 'contents of ' + title })),
   ]);
-  writeFileSync(join(home, '.bashrc'), '# existing setting');
+  const dotfile = join(home, 'bash-profile');
+  writeFileSync(
+    dotfile,
+    '# existing setting\n# Kubernetes context environment variables\nexport KC=old\nexport CUSTOM=keep\n',
+  );
+  symlinkSync(dotfile, join(home, '.bashrc'));
   for (let i = 0; i < 2; i++) {
     const { status, output } = refresh(home, [fixturePassword]);
     assert.equal(status, 0, output);
@@ -190,8 +198,14 @@ test('refresh installs scoped files, shell settings and Git identity from known 
   assert.equal(statSync(join(home, '.ssh/id_ed25519.pub')).mode & 0o777, 0o644);
   const profile = readFileSync(join(home, '.bashrc'), 'utf8');
   assert.ok(profile.startsWith('# existing setting\n'));
-  assert.equal(profile.match(/export KC=/g)?.length, 1);
-  assert.equal(statSync(join(home, '.bashrc')).mode & 0o777, 0o600);
+  assert.ok(lstatSync(join(home, '.bashrc')).isSymbolicLink());
+  assert.match(profile, /export CUSTOM=keep/);
+  assert.doesNotMatch(profile, /export KC=|test-region/);
+  assert.equal(profile.match(/environment\/kubernetes.sh/g)?.length, 1);
+  assert.equal(
+    statSync(join(home, '.config/dev-env/environment/kubernetes.sh')).mode & 0o777,
+    0o600,
+  );
   const environment = spawnSync(
     'bash',
     [
@@ -220,4 +234,25 @@ test('refresh installs scoped files, shell settings and Git identity from known 
       value,
     );
   }
+});
+
+test('a malformed supplied key reports failure while independent credentials rotate atomically', async (t) => {
+  const home = mkdtempSync(join(tmpdir(), 'dev-env-secrets-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const target = '.docker/config.json';
+  await writeKeePassFixture(join(home, 'test.kdbx'), fixturePassword, [
+    { title: target, password: 'old' },
+  ]);
+  assert.equal(refresh(home, [fixturePassword]).status, 0);
+  linkSync(join(home, target), join(home, 'previous'));
+  await writeKeePassFixture(join(home, 'test.kdbx'), fixturePassword, [
+    { title: 'gpg', password: 'invalid-fixture-key' },
+    { title: target, password: 'new' },
+  ]);
+  const result = refresh(home, [fixturePassword]);
+  assert.equal(result.status, 1);
+  assert.match(result.output, /Failed to configure: gpg/);
+  assert.doesNotMatch(result.output, /invalid-fixture-key/);
+  assert.equal(readFileSync(join(home, 'previous'), 'utf8'), 'old');
+  assert.equal(readFileSync(join(home, target), 'utf8'), 'new');
 });

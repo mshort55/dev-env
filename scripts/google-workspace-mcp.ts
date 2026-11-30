@@ -1,6 +1,6 @@
-import { workspaceCredentialsDirectory } from './lib/workspace-credentials.ts';
+import { workspaceCredentialsDirectory, workspaceRuntime } from './lib/workspace-credentials.ts';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
@@ -31,11 +31,7 @@ if (imported.status !== 0) fail('Could not load Google Workspace OAuth client fi
 const [id, secret] = imported.stdout.split('\0');
 if (!id) fail('Google OAuth client ID is missing');
 if (!secret) fail('Google OAuth client secret is missing');
-const version = process.env.WORKSPACE_MCP_VERSION;
-if (!version)
-  fail('Run node dev-env/scripts/setup-google-workspace-mcp.ts to configure the MCP version');
-
-const repo = process.env.DEV_ENV_DIR || join(import.meta.dirname, '..');
+const { version, pythonArgs } = workspaceRuntime();
 process.env.GOOGLE_OAUTH_CLIENT_ID = id;
 process.env.GOOGLE_OAUTH_CLIENT_SECRET = secret;
 process.env.WORKSPACE_MCP_CREDENTIALS_DIR = join(directory, 'credentials-read-only');
@@ -46,10 +42,7 @@ process.execve(
   [
     'env',
     'uvx',
-    '--python',
-    readFileSync(join(repo, '.python-version'), 'utf8').trim(),
-    '--constraints',
-    join(repo, 'requirements/workspace-mcp.txt'),
+    ...pythonArgs,
     `workspace-mcp@${version}`,
     '--transport',
     'stdio',

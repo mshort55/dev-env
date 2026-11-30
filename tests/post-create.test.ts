@@ -26,6 +26,7 @@ function workstation(t: TestContext) {
   for (const path of [
     '.devcontainer/dev/devcontainer.json',
     'scripts/container',
+    'scripts/lib',
     'scripts/dev-keys.ts',
   ]) {
     cpSync(join(source, path), join(repo, path), { recursive: true });
@@ -89,6 +90,7 @@ appendFileSync(process.env.HOME + "/setup-steps", "${step}" + (process.argv[2] ?
   const config = JSON.parse(
     readFileSync(join(repo, '.devcontainer/dev/devcontainer.json'), 'utf8'),
   );
+  writeFileSync(join(home, '.bashrc'), '# user customization\n');
   const result = spawnSync('bash', ['-ec', config.postCreateCommand], { env, encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr);
   return { home, workspace, bin, env };
@@ -108,6 +110,13 @@ test('container creation installs workspace settings and CLIs and loads credenti
     'setup-jira-mcp',
     'setup-google-workspace-mcp',
   ]);
+  execFileSync(process.execPath, [join(env.DEV_ENV_DIR, 'scripts/container/post-create.ts')], {
+    env,
+  });
+  assert.equal(
+    readFileSync(join(home, '.bashrc'), 'utf8'),
+    '# user customization\nsource "$DEV_ENV_DIR/scripts/container/shell-init.bash"\n',
+  );
   // Skip keyring startup in this test; a separate Linux test exercises the real services.
   writeFileSync(join(bin, 'flock'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   const shell = execFileSync(
@@ -160,4 +169,16 @@ test('two new terminals share one unlocked login collection', {
   assert.match(second, /boolean false/);
   assert.match(first, /string "[a-f0-9]+"/);
   assert.equal(first.match(/string "[a-f0-9]+"/)?.[0], second.match(/string "[a-f0-9]+"/)?.[0]);
+});
+
+test('failed keyring initialization emits no shell exports', (t) => {
+  const { env, bin } = workstation(t);
+  writeFileSync(join(bin, 'dbus-launch'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  const r = spawnSync(process.execPath, [join(env.DEV_ENV_DIR, 'scripts/container/keyring.ts')], {
+    env,
+    encoding: 'utf8',
+  });
+  assert.notEqual(r.status, 0);
+  assert.equal(r.stdout, '');
+  assert.match(r.stderr, /Could not start D-Bus/);
 });

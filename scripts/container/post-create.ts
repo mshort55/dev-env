@@ -1,5 +1,6 @@
+import { ensureProfileLine } from '../lib/shell-profile.ts';
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, copyFileSync, existsSync, mkdirSync, statSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, statSync } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -88,25 +89,6 @@ run(
   '-o',
   join(home, '.bash-preexec.sh'),
 );
-const bashrc = join(home, '.bashrc');
-appendFileSync(
-  bashrc,
-  `
-# User bin paths
-export PATH="${workspaceName ? '/$WORKSPACE_DIR_NAME/npm-clis/node_modules/.bin:' : ''}$HOME/.local/bin:$HOME/go/bin:$PATH"
-
-# Shell completions
-source <(kubectl completion bash)
-source <(oc completion bash)
-eval "$(gh completion -s bash)"
-[[ -f /usr/share/google-cloud-sdk/completion.bash.inc ]] && source /usr/share/google-cloud-sdk/completion.bash.inc
-
-# Atuin shell history
-[[ -f ~/.bash-preexec.sh ]] && source ~/.bash-preexec.sh
-eval "$(atuin init bash)"
-`,
-);
-
 run(process.execPath, join(repo, 'scripts/setup-jira-mcp.ts'), 'claude');
 
 if (
@@ -119,10 +101,4 @@ run(process.execPath, join(repo, 'scripts/setup-codex.ts'));
 run(process.execPath, join(repo, 'scripts/setup-jira-mcp.ts'));
 run(process.execPath, join(repo, 'scripts/setup-google-workspace-mcp.ts'));
 
-appendFileSync(
-  bashrc,
-  `
-# Import the shared headless keyring session in this terminal.
-source <(node "$DEV_ENV_DIR/scripts/container/keyring.ts")
-`,
-);
+ensureProfileLine(join(home, '.bashrc'), 'source "$DEV_ENV_DIR/scripts/container/shell-init.bash"');
