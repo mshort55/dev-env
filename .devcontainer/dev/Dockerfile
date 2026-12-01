@@ -86,11 +86,18 @@ RUN node /usr/local/lib/dev-env/install-tools.ts system
 RUN useradd -m -s /bin/bash -u ${CONTAINER_UID} ${CONTAINER_USER} && \
     echo "${CONTAINER_USER} ALL=(ALL) NOPASSWD:ALL" >> /etc/sudoers
 
+RUN useradd --system --create-home --user-group --shell /usr/sbin/nologin agent && \
+    chmod 0700 /home/agent && \
+    ln -s /usr/local/lib/dev-env/agent-run.ts /usr/local/bin/agent-run
+
 USER ${CONTAINER_USER}
 
 ENV PATH="/home/${CONTAINER_USER}/.local/share/dev-env/jira-venv/bin:/home/${CONTAINER_USER}/.cargo/bin:$PATH"
 
 RUN node /usr/local/lib/dev-env/install-tools.ts user
+
+COPY --chmod=0755 scripts/container/agent-run.ts /usr/local/lib/dev-env/agent-run.ts
+COPY scripts/setup-codex.ts /usr/local/lib/dev-env/setup-codex.ts
 
 WORKDIR /${WORKSPACE_DIR_NAME}
 

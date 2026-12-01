@@ -44,11 +44,27 @@ Credentials come from the optional KeePass database configured in `.env`.
 To refresh them, run `node "$DEV_ENV_DIR/scripts/bootstrap-secrets.ts"` inside
 the container, then open a new terminal.
 
-Container creation runs `node scripts/setup-codex.ts` to install the latest
+Container creation runs `node scripts/setup-codex.ts` to install the developer’s
 Codex CLI and update an existing managed daemon. To verify this lifecycle in
 disposable homes, run `node --test tests/codex-install-lifecycle.ts` with network access.
 To repeat Jira registration inside the container, run `node scripts/setup-jira-mcp.ts claude`
 for Claude Code or `node scripts/setup-jira-mcp.ts` for Codex from the checkout.
+
+### Restricted Codex sessions
+
+Run `agent-run` from a project checkout to start Codex as the `agent` user.
+On first use, the launcher installs Codex in the agent’s home and Codex prompts
+for a separate login. The home lasts for the lifetime of the container. After a
+rebuild, the first restricted session installs Codex again and prompts you to sign in.
+Use `agent-run --project DIR` to choose a working directory or `--also DIR` to
+grant write access to an additional project.
+
+Codex can edit the selected projects and the workspace’s `docs` directory.
+It can read the rest of the workspace and repositories. The active `dev-env`
+checkout and workspace `npm-clis` directory are always read-only. Run ordinary
+`codex` as the developer to edit either. Restricted sessions share the container’s
+network and have a private view of the home, process, and runtime directories.
+See the [launcher](scripts/container/agent-run.ts) and [volume configuration](.devcontainer/dev/compose.yml).
 
 ## Maintenance
 
