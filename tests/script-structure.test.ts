@@ -13,6 +13,17 @@ const guard = `if (import.meta.main) {
 const entry = 'function main() {}\n';
 const executable = entry + guard;
 
+function mainWithNestedSteps(steps: number) {
+  return `function main() {
+  if (process.env.RUN) {
+    [1].forEach(() => {
+      ${'step();\n'.repeat(steps)}
+    });
+  }
+}
+${guard}`;
+}
+
 test('script structure accepts each role and gives a repair at the offending line', (t) => {
   const root = mkdtempSync(join(tmpdir(), 'dev-env-script-structure-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -21,6 +32,16 @@ test('script structure accepts each role and gives a repair at the offending lin
     ['scripts/check.ts', executable],
     ['scripts/discover.ts', 'export function discover() {}\n' + executable],
     ['scripts/setup/simple.ts', '#!/usr/bin/env node\n' + executable],
+    ['scripts/setup/at-limit.ts', mainWithNestedSteps(38)],
+    [
+      'scripts/setup/over-limit.ts',
+      mainWithNestedSteps(39),
+      '1  main contains 41 statements (limit 40). Extract a named workflow step into a local function.',
+    ],
+    [
+      'scripts/setup/long-helper.ts',
+      `function step() { ${'work();'.repeat(41)} }\nfunction main() { step(); }\n${guard}`,
+    ],
     [
       'scripts/commands/status.ts',
       executable
@@ -114,7 +135,7 @@ test('script structure accepts each role and gives a repair at the offending lin
   }
 });
 
-test('the normal lint command rejects a newly discovered misplaced executable', (t) => {
+test('the normal lint command reports misplaced scripts and oversized main functions', (t) => {
   const root = mkdtempSync(join(tmpdir(), 'dev-env-lint-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const repo = resolve(import.meta.dirname, '..');
@@ -124,10 +145,12 @@ test('the normal lint command rejects a newly discovered misplaced executable', 
   symlinkSync(join(repo, 'node_modules'), join(root, 'node_modules'));
   assert.equal(spawnSync('git', ['init', '-q'], { cwd: root }).status, 0);
   writeFileSync(join(root, 'scripts/misplaced.ts'), executable);
+  writeFileSync(join(root, 'scripts/setup/over-limit.ts'), mainWithNestedSteps(39));
   const result = spawnSync(process.execPath, ['scripts/check.ts', 'lint'], {
     cwd: root,
     encoding: 'utf8',
   });
   assert.equal(result.status, 1);
   assert.ok(result.stderr.includes('scripts/misplaced.ts:1  Move the executable'), result.stderr);
+  assert.match(result.stderr, /scripts\/setup\/over-limit\.ts:1  main contains 41 statements/);
 });

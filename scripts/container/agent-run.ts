@@ -5,6 +5,19 @@ import { userInfo } from 'node:os';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 
+type LauncherPaths = {
+  repositories: string;
+  workspace: string;
+  devEnv: string;
+};
+
+type WritableProjects = {
+  roots: string[];
+  protectedPaths: string[];
+  primary: string;
+  grants: string[];
+};
+
 const home = '/home/agent';
 const installed = '/usr/local/lib/dev-env/agent-run.ts';
 const systemPath = '/usr/local/go/bin:/usr/local/bin:/usr/bin:/bin';
@@ -52,62 +65,67 @@ export function codexWorkspaceArgs(primary: string, grants: string[]) {
   ];
 }
 
-async function main() {
+function launcherPaths(): LauncherPaths {
   const repositories = resolve('/', process.env.REPOS_DIR_NAME || 'Repos');
   const workspace = resolve('/', process.env.WORKSPACE_DIR_NAME || 'UbuntuSync');
   const devEnv = process.env.DEV_ENV_DIR || join(repositories, 'dev-env');
-  const docs = join(workspace, 'docs');
-  const term = process.env.TERM || 'xterm-256color';
-  const args = process.argv.slice(2);
+  return { repositories, workspace, devEnv };
+}
 
-  if (args[0] === '--help') {
-    console.log('Usage: agent-run [--project DIR] [--also DIR ...] [--] [CODEX_ARGS ...]');
-    return 0;
-  }
-
+function parseProjectOptions(argv: string[]) {
+  const args = [...argv];
   let selected: string | undefined;
   const extras: string[] = [];
   while (args[0] === '--project' || args[0] === '--also') {
     const option = args.shift();
     const value = args.shift();
-    if (!value || value.startsWith('--')) {
-      console.error(`${option} requires a directory`);
-      return 2;
-    }
+    if (!value || value.startsWith('--')) return `${option} requires a directory`;
     if (option === '--project') selected = value;
     else extras.push(value);
   }
   if (args[0] === '--') args.shift();
+  return { selected, extras, codexArgs: args };
+}
 
-  if (userInfo().username !== 'agent') {
-    // Drop the developer's identity and environment before opening project files.
-    if (!process.execve) throw new Error('agent-run requires Node.js with process.execve');
-    process.execve(
-      '/usr/bin/sudo',
-      [
-        'sudo',
-        '-H',
-        '-u',
-        'agent',
-        '--',
-        '/usr/bin/env',
-        '-i',
-        `HOME=${home}`,
-        `PATH=${systemPath}`,
-        `TERM=${term}`,
-        `REPOS_DIR_NAME=${basename(repositories)}`,
-        `WORKSPACE_DIR_NAME=${basename(workspace)}`,
-        `DEV_ENV_DIR=${devEnv}`,
-        '/usr/local/bin/node',
-        installed,
-        ...process.argv.slice(2),
-      ],
-      { PATH: systemPath, TERM: term },
-    );
-  }
+function restartAsAgent(
+  { repositories, workspace, devEnv }: LauncherPaths,
+  term: string,
+  args: string[],
+) {
+  // Drop the developer's identity and environment before opening project files.
+  if (!process.execve) throw new Error('agent-run requires Node.js with process.execve');
+  process.execve(
+    '/usr/bin/sudo',
+    [
+      'sudo',
+      '-H',
+      '-u',
+      'agent',
+      '--',
+      '/usr/bin/env',
+      '-i',
+      `HOME=${home}`,
+      `PATH=${systemPath}`,
+      `TERM=${term}`,
+      `REPOS_DIR_NAME=${basename(repositories)}`,
+      `WORKSPACE_DIR_NAME=${basename(workspace)}`,
+      `DEV_ENV_DIR=${devEnv}`,
+      '/usr/local/bin/node',
+      installed,
+      ...args,
+    ],
+    { PATH: systemPath, TERM: term },
+  );
+}
 
-  const roots = [realpathSync(repositories), realpathSync(workspace)];
-  const protectedPaths = [realpathSync(devEnv), join(workspace, 'npm-clis')];
+async function selectWritableProjects(
+  paths: LauncherPaths,
+  selected: string | undefined,
+  extras: string[],
+): Promise<WritableProjects> {
+  const docs = join(paths.workspace, 'docs');
+  const roots = [realpathSync(paths.repositories), realpathSync(paths.workspace)];
+  const protectedPaths = [realpathSync(paths.devEnv), join(paths.workspace, 'npm-clis')];
   if (existsSync(protectedPaths[1])) protectedPaths[1] = realpathSync(protectedPaths[1]);
 
   if (!selected && roots.includes(realpathSync('.'))) {
@@ -125,6 +143,10 @@ async function main() {
   const grants = [
     ...new Set([primary, ...extras.map((dir) => project(dir, true, roots, docs)), docs]),
   ];
+  return { roots, protectedPaths, primary, grants };
+}
+
+function sandboxArgs(roots: string[], term: string) {
   const sandbox = [
     ['--unshare-all', '--share-net', '--new-session', '--die-with-parent', '--cap-drop', 'ALL'],
     ['--clearenv'],
@@ -150,7 +172,15 @@ async function main() {
     ['--bind', home, home],
   ].flat();
   for (const root of roots) sandbox.push('--ro-bind', root, root);
+  return sandbox;
+}
 
+function launchSandbox(
+  { roots, protectedPaths, primary, grants }: WritableProjects,
+  term: string,
+  args: string[],
+) {
+  const sandbox = sandboxArgs(roots, term);
   // Bind the very same directory we validated, even if a concurrent rename occurs.
   const descriptors: number[] = [];
   try {
@@ -187,6 +217,25 @@ async function main() {
   } finally {
     for (const fd of descriptors) closeSync(fd);
   }
+}
+
+async function main() {
+  const args = process.argv.slice(2);
+  if (args[0] === '--help') {
+    console.log('Usage: agent-run [--project DIR] [--also DIR ...] [--] [CODEX_ARGS ...]');
+    return 0;
+  }
+  const options = parseProjectOptions(args);
+  if (typeof options === 'string') {
+    console.error(options);
+    return 2;
+  }
+
+  const paths = launcherPaths();
+  const term = process.env.TERM || 'xterm-256color';
+  if (userInfo().username !== 'agent') restartAsAgent(paths, term, args);
+  const projects = await selectWritableProjects(paths, options.selected, options.extras);
+  return launchSandbox(projects, term, options.codexArgs);
 }
 
 if (import.meta.main) {

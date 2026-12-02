@@ -52,72 +52,92 @@ function importOutput(env: NodeJS.ProcessEnv, output: string) {
   }
 }
 
-function main() {
-  if (process.argv.length > 3 || (process.argv.length === 3 && process.argv[2] !== '--ensure'))
-    return printUsage('keyring.ts [--ensure]');
+function ensureUnlockedKeyring(env: NodeJS.ProcessEnv) {
+  const existingBus = busReady(env);
+  if (!existingBus) {
+    const start = spawnSync('dbus-launch', [], { env, encoding: 'utf8', timeout: 3000 });
+    if (start.status !== 0) throw new Error('Could not start D-Bus');
+    importOutput(env, start.stdout);
+  }
+  if (!existingBus || !unlocked(env)) {
+    // Unlock before --start. Replace a locked daemon on this session only.
+    const args = existingBus ? ['--replace', '--unlock'] : ['--unlock'];
+    const unlock = spawnSync('gnome-keyring-daemon', args, {
+      env,
+      input: '\n',
+      encoding: 'utf8',
+      timeout: 3000,
+    });
+    if (unlock.status !== 0) throw new Error('Could not unlock the login keyring');
+    importOutput(env, unlock.stdout);
+    const start = spawnSync('gnome-keyring-daemon', ['--start', '--components=secrets,ssh'], {
+      env,
+      encoding: 'utf8',
+      timeout: 3000,
+    });
+    if (start.status !== 0) throw new Error('Could not start the login keyring');
+    importOutput(env, start.stdout);
+  }
+  if (!busReady(env) || !unlocked(env))
+    throw new Error('Keyring session is unavailable after startup');
+}
+
+function saveSession(session: string, env: NodeJS.ProcessEnv) {
+  const saved = Object.fromEntries(keys.filter((key) => env[key]).map((key) => [key, env[key]]));
+  writeFileSync(session + '.tmp', JSON.stringify(saved), { mode: 0o600 });
+  renameSync(session + '.tmp', session);
+}
+
+function initializeSharedSession(runtime: string, session: string, env: NodeJS.ProcessEnv) {
+  // --close prevents daemons launched by the child from retaining the lock.
+  const result = spawnSync(
+    'flock',
+    [
+      '--wait',
+      '3',
+      '--close',
+      join(runtime, 'keyring-session.lock'),
+      process.execPath,
+      import.meta.filename,
+      '--ensure',
+    ],
+    { stdio: ['ignore', 'ignore', 'inherit'] },
+  );
+  if (result.status !== 0) throw new Error('Could not initialize the shared keyring session');
+  load(session, env);
+  if (!busReady(env) || !unlocked(env)) throw new Error('Shared keyring session is unavailable');
+}
+
+function printShellExports(env: NodeJS.ProcessEnv) {
+  for (const key of ['XDG_RUNTIME_DIR', ...keys]) {
+    if (env[key]) console.log(`export ${key}='${env[key].replaceAll("'", "'\\''")}'`);
+  }
+}
+
+function prepareRuntimeDirectory() {
   const runtime = process.env.XDG_RUNTIME_DIR || `/tmp/runtime-${userInfo().uid}`;
   process.env.XDG_RUNTIME_DIR = runtime;
   mkdirSync(runtime, { recursive: true, mode: 0o700 });
   chmodSync(runtime, 0o700);
+  return runtime;
+}
+
+function main() {
+  if (process.argv.length > 3 || (process.argv.length === 3 && process.argv[2] !== '--ensure'))
+    return printUsage('keyring.ts [--ensure]');
+  const runtime = prepareRuntimeDirectory();
   const session = join(runtime, 'keyring-session.json');
   const env: NodeJS.ProcessEnv = { ...process.env };
 
   load(session, env);
   if (process.argv[2] === '--ensure') {
-    const existingBus = busReady(env);
-    if (!existingBus) {
-      const start = spawnSync('dbus-launch', [], { env, encoding: 'utf8', timeout: 3000 });
-      if (start.status !== 0) throw new Error('Could not start D-Bus');
-      importOutput(env, start.stdout);
-    }
-    if (!existingBus || !unlocked(env)) {
-      // Unlock before --start. Replace a locked daemon on this session only.
-      const args = existingBus ? ['--replace', '--unlock'] : ['--unlock'];
-      const unlock = spawnSync('gnome-keyring-daemon', args, {
-        env,
-        input: '\n',
-        encoding: 'utf8',
-        timeout: 3000,
-      });
-      if (unlock.status !== 0) throw new Error('Could not unlock the login keyring');
-      importOutput(env, unlock.stdout);
-      const start = spawnSync('gnome-keyring-daemon', ['--start', '--components=secrets,ssh'], {
-        env,
-        encoding: 'utf8',
-        timeout: 3000,
-      });
-      if (start.status !== 0) throw new Error('Could not start the login keyring');
-      importOutput(env, start.stdout);
-    }
-    if (!busReady(env) || !unlocked(env))
-      throw new Error('Keyring session is unavailable after startup');
-    const saved = Object.fromEntries(keys.filter((key) => env[key]).map((key) => [key, env[key]]));
-    writeFileSync(session + '.tmp', JSON.stringify(saved), { mode: 0o600 });
-    renameSync(session + '.tmp', session);
+    ensureUnlockedKeyring(env);
+    saveSession(session, env);
   } else {
     if (!existsSync(session) || !busReady(env) || !unlocked(env)) {
-      // --close prevents daemons launched by the child from retaining the lock.
-      const result = spawnSync(
-        'flock',
-        [
-          '--wait',
-          '3',
-          '--close',
-          join(runtime, 'keyring-session.lock'),
-          process.execPath,
-          import.meta.filename,
-          '--ensure',
-        ],
-        { stdio: ['ignore', 'ignore', 'inherit'] },
-      );
-      if (result.status !== 0) throw new Error('Could not initialize the shared keyring session');
-      load(session, env);
-      if (!busReady(env) || !unlocked(env))
-        throw new Error('Shared keyring session is unavailable');
+      initializeSharedSession(runtime, session, env);
     }
-    for (const key of ['XDG_RUNTIME_DIR', ...keys]) {
-      if (env[key]) console.log(`export ${key}='${env[key].replaceAll("'", "'\\''")}'`);
-    }
+    printShellExports(env);
   }
   return 0;
 }

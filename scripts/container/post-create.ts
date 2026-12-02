@@ -11,36 +11,33 @@ function run(command: string, ...args: string[]) {
   if (result.status !== 0) process.exit(result.status ?? 1);
 }
 
-function main() {
-  if (process.argv.length > 2) return printUsage('node scripts/container/post-create.ts');
-  const repo = process.env.DEV_ENV_DIR;
-  if (!repo) throw new Error('DEV_ENV_DIR is required');
-  const home = homedir();
-  const workspaceName = process.env.WORKSPACE_DIR_NAME;
-  const workspace = join('/', workspaceName || 'UbuntuSync');
-  process.chdir(repo);
+function installRepoDependencies() {
+  const { uid, gid } = userInfo();
+  run('sudo', 'chown', `${uid}:${gid}`, 'node_modules');
+  run('npm', 'ci', '--include=dev');
+}
 
+function copyClaudeSettings(workspace: string, home: string) {
   function copySettings(source: string, target: string) {
     const destination = join(home, target);
     mkdirSync(dirname(destination), { recursive: true });
     copyFileSync(join(workspace, source), destination);
   }
 
-  const { uid, gid } = userInfo();
-  run('sudo', 'chown', `${uid}:${gid}`, 'node_modules');
-  run('npm', 'ci', '--include=dev');
   copySettings('.claude/settings.json', '.claude/settings.json');
   copySettings('.claude/ccstatusline/settings.json', '.config/ccstatusline/settings.json');
+}
 
+function refreshAptSources() {
   run('sudo', 'rm', '-f', '/etc/apt/sources.list.d/yarn.list');
   const aptSources = '/etc/apt/sources.list.d/ubuntu.sources';
   if (existsSync(aptSources)) {
     run('sudo', 'sed', '-i', 's|http://ports.ubuntu.com|https://ports.ubuntu.com|g', aptSources);
   }
   run('sudo', 'apt-get', 'update', '-qq');
+}
 
-  const cliPrefix = join(workspace, 'npm-clis');
-  const paths = [join(home, '.local/bin'), join(home, 'go/bin')];
+function installDevKeys(repo: string, home: string) {
   run(
     'install',
     '-D',
@@ -50,17 +47,25 @@ function main() {
     join(home, '.local/bin/dev-keys.ts'),
   );
   run('ln', '-sfn', 'dev-keys.ts', join(home, '.local/bin/dev-keys'));
-  if (workspaceName) paths.unshift(join(cliPrefix, 'node_modules/.bin'));
+}
+
+function installWorkspaceClis(home: string, workspaceName: string | undefined) {
+  const cliPrefix = workspaceName && join('/', workspaceName, 'npm-clis');
+  const paths = [join(home, '.local/bin'), join(home, 'go/bin')];
+  if (cliPrefix) paths.unshift(join(cliPrefix, 'node_modules/.bin'));
   process.env.PATH = [...paths, process.env.PATH].join(':');
-  if (workspaceName && existsSync(join(cliPrefix, 'package.json'))) {
+  if (cliPrefix && existsSync(join(cliPrefix, 'package.json'))) {
     run('npm', 'ci', '--omit=dev', '--ignore-scripts', '--prefix', cliPrefix);
   } else {
     console.log(
-      workspaceName
+      cliPrefix
         ? `No ${cliPrefix}/package.json; skipping npm CLIs`
         : 'WORKSPACE_DIR_NAME is unset; skipping npm CLIs',
     );
   }
+}
+
+function installJiraEnvironment(repo: string, home: string) {
   const jiraVenv = join(home, '.local/share/dev-env/jira-venv');
   run('uv', 'venv', '--clear', jiraVenv);
   run(
@@ -84,7 +89,9 @@ function main() {
     '-e',
     '/Repos/jira-mcp-server_stolostron',
   );
+}
 
+function installBashPreexec(home: string) {
   run(
     'curl',
     '-fsSL',
@@ -92,18 +99,37 @@ function main() {
     '-o',
     join(home, '.bash-preexec.sh'),
   );
-  run(process.execPath, join(repo, 'scripts/setup/setup-jira-mcp.ts'), 'claude');
+}
 
-  if (
-    process.env.KEEPASS_DB_PATH &&
-    statSync(process.env.KEEPASS_DB_PATH, { throwIfNoEntry: false })?.isFile()
-  ) {
-    run(process.execPath, join(repo, 'scripts/setup/bootstrap-secrets.ts'));
+function runSetupScript(repo: string, script: string, ...args: string[]) {
+  run(process.execPath, join(repo, 'scripts/setup', script), ...args);
+}
+
+function main() {
+  if (process.argv.length > 2) return printUsage('node scripts/container/post-create.ts');
+  const repo = process.env.DEV_ENV_DIR;
+  if (!repo) throw new Error('DEV_ENV_DIR is required');
+  const home = homedir();
+  const workspaceName = process.env.WORKSPACE_DIR_NAME;
+  process.chdir(repo);
+
+  installRepoDependencies();
+  copyClaudeSettings(join('/', workspaceName || 'UbuntuSync'), home);
+  refreshAptSources();
+  installDevKeys(repo, home);
+  installWorkspaceClis(home, workspaceName);
+  installJiraEnvironment(repo, home);
+  installBashPreexec(home);
+  runSetupScript(repo, 'setup-jira-mcp.ts', 'claude');
+
+  const database = process.env.KEEPASS_DB_PATH;
+  if (database && statSync(database, { throwIfNoEntry: false })?.isFile()) {
+    runSetupScript(repo, 'bootstrap-secrets.ts');
   }
-  run(process.execPath, join(repo, 'scripts/setup/setup-codex.ts'));
-  run(process.execPath, join(repo, 'scripts/setup/setup-jira-mcp.ts'));
-  run(process.execPath, join(repo, 'scripts/setup/setup-google-workspace-mcp.ts'));
-  run(process.execPath, join(repo, 'scripts/setup/setup-red-hat-documentation-mcp.ts'));
+  runSetupScript(repo, 'setup-codex.ts');
+  runSetupScript(repo, 'setup-jira-mcp.ts');
+  runSetupScript(repo, 'setup-google-workspace-mcp.ts');
+  runSetupScript(repo, 'setup-red-hat-documentation-mcp.ts');
 
   ensureProfileLine(
     join(home, '.bashrc'),

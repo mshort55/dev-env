@@ -2,6 +2,8 @@ import { dirname, join } from 'node:path';
 import * as ts from 'typescript/unstable/ast';
 import { API } from 'typescript/unstable/sync';
 
+const mainStatementLimit = 40;
+
 function role(path: string) {
   if (path.startsWith('tests/')) return 'test';
   const directory = dirname(path);
@@ -104,6 +106,16 @@ function handlesFailure(statement: ts.TryStatement) {
   );
 }
 
+function countStatements(body: ts.Block) {
+  let count = 0;
+  function visit(node: ts.Node) {
+    if (ts.isStatement(node) && !ts.isBlock(node)) count++;
+    node.forEachChild(visit);
+  }
+  visit(body);
+  return count;
+}
+
 function checkFile(path: string, source: ts.SourceFile, executable: boolean) {
   const problems: string[] = [];
   function report(node: ts.Node, repair: string) {
@@ -157,11 +169,19 @@ function checkFile(path: string, source: ts.SourceFile, executable: boolean) {
     phase = Math.max(phase, position);
   }
   if (!executable) return problems;
-  if (!entry || !ts.isFunctionDeclaration(entry) || entry.name?.text !== 'main' || !entry.body)
+  if (!entry || !ts.isFunctionDeclaration(entry) || entry.name?.text !== 'main' || !entry.body) {
     report(
       entry ?? source,
       'Define function main() immediately before the final direct-run guard.',
     );
+  } else {
+    const count = countStatements(entry.body);
+    if (count > mainStatementLimit)
+      report(
+        entry,
+        `main contains ${count} statements (limit ${mainStatementLimit}). Extract a named workflow step into a local function.`,
+      );
+  }
   if (!last || !directRun(last)) {
     report(
       last ?? source,
