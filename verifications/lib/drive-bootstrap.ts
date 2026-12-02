@@ -5,8 +5,6 @@ import { join, resolve } from 'node:path';
 import { loadKeePass } from '../../scripts/lib/keepass.ts';
 import { writeKeePassFixture } from './keepass-fixture.ts';
 
-const root = resolve(import.meta.dirname, '../..');
-const bootstrap = join(root, 'scripts/bootstrap-secrets.ts');
 const master = 'verify-master';
 const oauth = {
   GOOGLE_OAUTH_CLIENT_ID: 'verify-client-id',
@@ -14,6 +12,8 @@ const oauth = {
 };
 
 export async function driveBootstrap(scratch: string, evidence: string) {
+  const root = resolve(import.meta.dirname, '../..');
+  const bootstrap = join(root, 'scripts/setup/bootstrap-secrets.ts');
   const home = join(scratch, 'home');
   const keepass = join(scratch, 'keepass');
   const database = join(keepass, 'verify.kdbx');
@@ -60,7 +60,7 @@ export async function driveBootstrap(scratch: string, evidence: string) {
     writeFileSync(join(out, name + '.exit'), `${result.status ?? result.signal}\n`);
     if (result.error) throw result.error;
     assert.equal(result.status, expected, `See ${join(out, name)} evidence`);
-    return result.stdout;
+    return expected === 0 ? result.stdout : result.stderr;
   }
   assert.match(
     drive('missing-env', [bootstrap], undefined, 1),
@@ -78,7 +78,7 @@ export async function driveBootstrap(scratch: string, evidence: string) {
     drive(
       name,
       [
-        join(import.meta.dirname, 'pty-run.ts'),
+        join(root, 'verifications/scripts/pty-run.ts'),
         '--transcript',
         transcript,
         '--timeout',

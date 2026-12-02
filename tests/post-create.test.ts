@@ -19,7 +19,7 @@ function workstation(t: TestContext) {
     join(workspace, '.claude/ccstatusline'),
     join(workspace, 'npm-clis'),
     bin,
-    join(repo, 'scripts'),
+    join(repo, 'scripts/setup'),
   ]) {
     mkdirSync(dir, { recursive: true });
   }
@@ -27,7 +27,7 @@ function workstation(t: TestContext) {
     '.devcontainer/dev/devcontainer.json',
     'scripts/container',
     'scripts/lib',
-    'scripts/dev-keys.ts',
+    'scripts/commands/dev-keys.ts',
   ]) {
     cpSync(join(source, path), join(repo, path), { recursive: true });
   }
@@ -79,7 +79,7 @@ function workstation(t: TestContext) {
     'setup-red-hat-documentation-mcp',
   ]) {
     writeFileSync(
-      join(repo, 'scripts', step + '.ts'),
+      join(repo, 'scripts/setup', step + '.ts'),
       `
 import { appendFileSync } from "node:fs";
 appendFileSync(process.env.HOME + "/setup-steps", "${step}" + (process.argv[2] ? " " + process.argv[2] : "") + "\\n");

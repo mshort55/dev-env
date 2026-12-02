@@ -1,17 +1,18 @@
+import { printUsage } from '../scripts/lib/usage.ts';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { buildImage } from './scripts/build-image.ts';
 
-async function verify(args: string[]) {
+async function main() {
+  const args = process.argv.slice(2);
   const bootstrapOnly = args.length === 1 && args[0] === '--bootstrap-only';
   const imageOnly =
     args.length === 2 && args[0] === '--image-only' && ['docker', 'podman'].includes(args[1]);
   if (args.length && !bootstrapOnly && !imageOnly) {
-    console.error(
-      'usage: node verifications/verify.ts [--bootstrap-only | --image-only docker|podman]',
+    return printUsage(
+      'node verifications/verify.ts [--bootstrap-only | --image-only docker|podman]',
     );
-    return 2;
   }
   const id = randomUUID();
   const evidence = join(import.meta.dirname, 'evidence', id);
@@ -31,7 +32,7 @@ async function verify(args: string[]) {
         join(evidence, 'run.env'),
         `RUN_ID=${id}\nSURFACE=cli\nSCRATCH=${scratch}\nEVIDENCE_DIR=${evidence}\n`,
       );
-      const { driveBootstrap } = await import('./scripts/drive-bootstrap.ts');
+      const { driveBootstrap } = await import('./lib/drive-bootstrap.ts');
       await driveBootstrap(scratch, evidence);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -56,9 +57,11 @@ async function verify(args: string[]) {
   return status;
 }
 
-try {
-  process.exitCode = await verify(process.argv.slice(2));
-} catch (error) {
-  console.error(error instanceof Error ? error.message : error);
-  process.exitCode = 1;
+if (import.meta.main) {
+  try {
+    process.exitCode = await main();
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exitCode = 1;
+  }
 }

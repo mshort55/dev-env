@@ -97,7 +97,7 @@ ENV PATH="/home/${CONTAINER_USER}/.local/share/dev-env/jira-venv/bin:/home/${CON
 RUN node /usr/local/lib/dev-env/install-tools.ts user
 
 COPY --chmod=0755 scripts/container/agent-run.ts /usr/local/lib/dev-env/agent-run.ts
-COPY scripts/setup-codex.ts /usr/local/lib/dev-env/setup-codex.ts
+COPY scripts/setup/setup-codex.ts /usr/local/lib/dev-env/setup-codex.ts
 
 WORKDIR /${WORKSPACE_DIR_NAME}
 

@@ -10,7 +10,7 @@ Claude Code and Codex can connect to the installed Jira MCP server using the Jir
 ## How to get to it (user POV)
 
 - Rebuild the development container to register both clients during post-create.
-- To repeat registration from the checkout, run `node scripts/setup-jira-mcp.ts claude` for Claude Code or `node scripts/setup-jira-mcp.ts` for Codex.
+- To repeat registration from the checkout, run `node scripts/setup/setup-jira-mcp.ts claude` for Claude Code or `node scripts/setup/setup-jira-mcp.ts` for Codex.
 - Inspect the connection with `claude mcp list` or open Codex and inspect its MCP tools.
 
 ## Driving it with verify-dev-env

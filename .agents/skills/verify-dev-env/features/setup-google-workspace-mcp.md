@@ -1,6 +1,6 @@
 # Register Google Workspace MCP
 
-The devcontainer runs `node scripts/setup-google-workspace-mcp.ts` during post-create. Setup installs the pinned third-party server with uv and saves a stdio registration named `google-workspace` in Codex. Each run updates that registration to use the [Node launcher](./google-workspace-mcp.md).
+The devcontainer runs `node scripts/setup/setup-google-workspace-mcp.ts` during post-create. Setup installs the pinned third-party server with uv and saves a stdio registration named `google-workspace` in Codex. Each run updates that registration to use the [Node launcher](./google-workspace-mcp.md).
 
 ## Sub-features
 
@@ -11,7 +11,7 @@ The devcontainer runs `node scripts/setup-google-workspace-mcp.ts` during post-c
 ## How to get to it (user POV)
 
 - Rebuild the development container to run setup during post-create.
-- Inside a configured workstation, repeat setup with `node scripts/setup-google-workspace-mcp.ts`.
+- Inside a configured workstation, repeat setup with `node scripts/setup/setup-google-workspace-mcp.ts`.
 
 ## Driving it with verify-dev-env
 

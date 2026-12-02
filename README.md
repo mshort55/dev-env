@@ -41,14 +41,14 @@ Edit the source files in the workspace directory to keep changes across rebuilds
 rerun on ordinary container restarts.
 
 Credentials come from the optional KeePass database configured in `.env`.
-To refresh them, run `node "$DEV_ENV_DIR/scripts/bootstrap-secrets.ts"` inside
+To refresh them, run `node "$DEV_ENV_DIR/scripts/setup/bootstrap-secrets.ts"` inside
 the container, then open a new terminal.
 
-Container creation runs `node scripts/setup-codex.ts` to install the developer’s
+Container creation runs `node scripts/setup/setup-codex.ts` to install the developer’s
 Codex CLI and update an existing managed daemon. To verify this lifecycle in
 disposable homes, run `node --test tests/codex-install-lifecycle.ts` with network access.
-To repeat Jira registration inside the container, run `node scripts/setup-jira-mcp.ts claude`
-for Claude Code or `node scripts/setup-jira-mcp.ts` for Codex from the checkout.
+To repeat Jira registration inside the container, run `node scripts/setup/setup-jira-mcp.ts claude`
+for Claude Code or `node scripts/setup/setup-jira-mcp.ts` for Codex from the checkout.
 Container creation also registers the Red Hat documentation server for Codex.
 Run `codex mcp login red-hat-documentation` inside the container to sign in.
 

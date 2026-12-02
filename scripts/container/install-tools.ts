@@ -3,9 +3,8 @@ import { execFileSync } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const temp = mkdtempSync('/tmp/dev-env-tools-');
 function run(program: string, ...args: string[]) {
-  execFileSync(program, args, { cwd: temp, stdio: 'inherit' });
+  execFileSync(program, args, { stdio: 'inherit' });
 }
 function version(name: string) {
   const value = process.env[name + '_VERSION'];
@@ -120,17 +119,35 @@ function userTools() {
   run('go', 'install', `golang.org/x/tools/gopls@v${version('GOPLS')}`);
 }
 
-try {
-  switch (process.argv[2]) {
-    case 'system':
-      systemTools();
-      break;
-    case 'user':
-      userTools();
-      break;
-    default:
-      throw new Error('usage: install-tools.ts system|user');
+function main() {
+  const mode = process.argv[2];
+  if (process.argv.length !== 3 || (mode !== 'system' && mode !== 'user')) {
+    const usage = 'Usage: install-tools.ts system|user';
+    if (process.argv.length === 3 && mode === '--help') {
+      console.log(usage);
+      return 0;
+    }
+    console.error(usage);
+    return 2;
   }
-} finally {
-  rmSync(temp, { recursive: true, force: true });
+  const cwd = process.cwd();
+  const temp = mkdtempSync('/tmp/dev-env-tools-');
+  try {
+    process.chdir(temp);
+    if (mode === 'system') systemTools();
+    else userTools();
+    return 0;
+  } finally {
+    process.chdir(cwd);
+    rmSync(temp, { recursive: true, force: true });
+  }
+}
+
+if (import.meta.main) {
+  try {
+    process.exitCode = main();
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exitCode = 1;
+  }
 }

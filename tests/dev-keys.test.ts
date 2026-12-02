@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -24,7 +24,7 @@ test('close cancels an opener waiting at the GPG prompt and revokes both identit
   };
   for (const [name, body] of Object.entries(commands))
     writeFileSync(join(home, name), '#!/bin/sh\n' + body + '\n', { mode: 0o700 });
-  const script = resolve('scripts/dev-keys.ts');
+  const script = resolve('scripts/commands/dev-keys.ts');
   const opener = pty.spawn(process.execPath, [script, 'open-indefinitely'], { env });
   t.after(() => {
     try {
@@ -44,4 +44,18 @@ test('close cancels an opener waiting at the GPG prompt and revokes both identit
   assert.notEqual(await exit, 0);
   assert.ok(!existsSync(join(home, 'ssh')));
   assert.ok(!existsSync(join(home, 'gpg-loaded')));
+});
+
+test('dev-keys sends help to stdout and invalid invocations to stderr', () => {
+  const script = resolve('scripts/commands/dev-keys.ts');
+  const help = spawnSync(process.execPath, [script, '--help'], { encoding: 'utf8' });
+  assert.equal(help.status, 0);
+  assert.match(help.stdout, /Usage: dev-keys/);
+  assert.equal(help.stderr, '');
+  for (const args of [[], ['unknown'], ['open', '0h'], ['close', 'extra']]) {
+    const result = spawnSync(process.execPath, [script, ...args], { encoding: 'utf8' });
+    assert.equal(result.status, 2);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /Usage: dev-keys/);
+  }
 });

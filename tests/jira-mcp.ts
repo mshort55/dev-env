@@ -16,7 +16,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { test, type TestContext } from 'node:test';
 
-const setup = resolve(import.meta.dirname, '../scripts/setup-jira-mcp.ts');
+const setup = resolve(import.meta.dirname, '../scripts/setup/setup-jira-mcp.ts');
 
 function fixture(t: TestContext) {
   const home = mkdtempSync(join(tmpdir(), 'jira-registration-'));

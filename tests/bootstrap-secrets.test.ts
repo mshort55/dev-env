@@ -1,4 +1,4 @@
-import { writeKeePassFixture } from '../verifications/scripts/keepass-fixture.ts';
+import { writeKeePassFixture } from '../verifications/lib/keepass-fixture.ts';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import {
@@ -17,7 +17,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 
-const bootstrap = 'scripts/bootstrap-secrets.ts';
+const bootstrap = 'scripts/setup/bootstrap-secrets.ts';
 
 test('manual refresh explains missing database configuration before prompting', (t) => {
   const home = mkdtempSync(join(tmpdir(), 'dev-env-secrets-'));
@@ -29,7 +29,7 @@ test('manual refresh explains missing database configuration before prompting', 
     });
     assert.equal(result.status, 1);
     assert.ok(
-      result.stdout.includes(
+      result.stderr.includes(
         path
           ? 'KeePass database not found at ' + path
           : 'KEEPASS_DB_PATH environment variable not set',

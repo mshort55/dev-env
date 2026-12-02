@@ -6,7 +6,7 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test, type TestContext } from 'node:test';
 
-const setup = resolve(import.meta.dirname, '../scripts/setup-codex.ts');
+const setup = resolve(import.meta.dirname, '../scripts/setup/setup-codex.ts');
 const base =
   process.env.CODEX_REPRO_ROOT ||
   join(process.env.XDG_CACHE_HOME || join(homedir(), '.cache'), 'dev-env-codex-repro');

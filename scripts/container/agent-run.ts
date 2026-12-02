@@ -62,8 +62,22 @@ async function main() {
 
   if (args[0] === '--help') {
     console.log('Usage: agent-run [--project DIR] [--also DIR ...] [--] [CODEX_ARGS ...]');
-    return;
+    return 0;
   }
+
+  let selected: string | undefined;
+  const extras: string[] = [];
+  while (args[0] === '--project' || args[0] === '--also') {
+    const option = args.shift();
+    const value = args.shift();
+    if (!value || value.startsWith('--')) {
+      console.error(`${option} requires a directory`);
+      return 2;
+    }
+    if (option === '--project') selected = value;
+    else extras.push(value);
+  }
+  if (args[0] === '--') args.shift();
 
   if (userInfo().username !== 'agent') {
     // Drop the developer's identity and environment before opening project files.
@@ -86,7 +100,7 @@ async function main() {
         `DEV_ENV_DIR=${devEnv}`,
         '/usr/local/bin/node',
         installed,
-        ...args,
+        ...process.argv.slice(2),
       ],
       { PATH: systemPath, TERM: term },
     );
@@ -96,16 +110,6 @@ async function main() {
   const protectedPaths = [realpathSync(devEnv), join(workspace, 'npm-clis')];
   if (existsSync(protectedPaths[1])) protectedPaths[1] = realpathSync(protectedPaths[1]);
 
-  let selected: string | undefined;
-  const extras: string[] = [];
-  while (args[0] === '--project' || args[0] === '--also') {
-    const option = args.shift();
-    const value = args.shift();
-    if (!value || value.startsWith('--')) throw new Error(`${option} requires a directory`);
-    if (option === '--project') selected = value;
-    else extras.push(value);
-  }
-  if (args[0] === '--') args.shift();
   if (!selected && roots.includes(realpathSync('.'))) {
     if (!process.stdin.isTTY) throw new Error('Select a writable project with --project DIR');
     const rl = createInterface({ input: process.stdin, output: process.stderr });
@@ -179,14 +183,17 @@ async function main() {
       cwd: '/',
     });
     if (child.error) throw child.error;
-    process.exitCode = child.status ?? 1;
+    return child.status ?? 1;
   } finally {
     for (const fd of descriptors) closeSync(fd);
   }
 }
 
-if (import.meta.main)
-  main().catch((err: Error) => {
-    console.error(`agent-run: ${err.message}`);
+if (import.meta.main) {
+  try {
+    process.exitCode = await main();
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
     process.exitCode = 1;
-  });
+  }
+}

@@ -35,13 +35,13 @@ export async function unlock(path: string) {
       const line = await lines.next();
       writeSync(promptFd, '\n');
       if (cancelled || line.done) {
-        console.log('⚠️  Bootstrap cancelled');
+        console.error('⚠️  Bootstrap cancelled');
         return;
       }
       try {
         return await loadKeePass(path, line.value);
       } catch (error) {
-        console.log(
+        console.error(
           attempt < 3
             ? `⚠️  Error: Incorrect password. ${3 - attempt} attempt(s) remaining.`
             : `⚠️  Error: Failed to open database after 3 attempts: ${error}`,

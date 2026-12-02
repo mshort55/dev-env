@@ -12,7 +12,7 @@ Bootstrap secrets opens the KeePass database at `KEEPASS_DB_PATH`, asks for the 
 
 ## How to get to it (user POV)
 
-- From the dev-env repo, with `KEEPASS_DB_PATH` set, run `node scripts/bootstrap-secrets.ts` and type the master password at `Enter KeePass master password:`.
+- From the dev-env repo, with `KEEPASS_DB_PATH` set, run `node scripts/setup/bootstrap-secrets.ts` and type the master password at `Enter KeePass master password:`.
 - Inside the dev container, `scripts/container/post-create.ts` runs that same command when `KEEPASS_DB_PATH` is set and the file exists. Verification does not use this entry point.
 
 ## Driving it with verify-dev-env
@@ -20,7 +20,7 @@ Bootstrap secrets opens the KeePass database at `KEEPASS_DB_PATH`, asks for the 
 Preconditions: install the pinned Node version and run `npm ci`.
 
 - **Run.** Use `npm run check -- bootstrap`. The doctor opens the disposable database and checks its OAuth entries before the driver starts a child with the scratch home. Its report stays in `doctor.txt`.
-- **Missing database.** Inspect `bootstrap-secrets/missing-env.out` and `missing-file.out` for the missing variable and missing path. Each corresponding `.exit` file contains `1`.
+- **Missing database.** Inspect `bootstrap-secrets/missing-env.err` and `missing-file.err` for the missing variable and missing path. Each corresponding `.exit` file contains `1`.
 - **Rejected password.** Read `wrong-password.txt` for three prompts and the remaining-attempt counts. The process exits with `1`.
 - **Successful retry.** Read `success.txt` for a rejected password followed by a successful retry. The process exits with `0`. Read `side-effects.txt` for the verified OAuth file and directory modes, matching values, Git signing settings, and warnings for absent SSH and GPG entries.
 

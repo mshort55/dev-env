@@ -1,6 +1,6 @@
 # Google Workspace MCP launcher
 
-Codex runs `node scripts/google-workspace-mcp.ts` from the path saved by [Google Workspace setup](./setup-google-workspace-mcp.md). The launcher reads the OAuth client ID and secret from `$CODEX_HOME/google-workspace/oauth.env`. The default Codex home is `~/.codex`.
+Codex runs `node scripts/commands/google-workspace-mcp.ts` from the path saved by [Google Workspace setup](./setup-google-workspace-mcp.md). The launcher reads the OAuth client ID and secret from `$CODEX_HOME/google-workspace/oauth.env`. The default Codex home is `~/.codex`.
 
 ## Sub-features
 
@@ -11,7 +11,7 @@ Codex runs `node scripts/google-workspace-mcp.ts` from the path saved by [Google
 ## How to get to it (user POV)
 
 - Start Codex after Workspace setup. Codex invokes the command saved for `google-workspace` when it connects.
-- To see a credential error directly, run `node scripts/google-workspace-mcp.ts` with a disposable `CODEX_HOME`.
+- To see a credential error directly, run `node scripts/commands/google-workspace-mcp.ts` with a disposable `CODEX_HOME`.
 
 ## Driving it with verify-dev-env
 

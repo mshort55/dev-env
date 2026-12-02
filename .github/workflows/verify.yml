@@ -42,7 +42,7 @@ jobs:
           sudo apt-get install -y dbus-x11 gnome-keyring
           curl -fsSL https://claude.ai/install.sh -o "$RUNNER_TEMP/install-claude.sh"
           bash "$RUNNER_TEMP/install-claude.sh" latest
-          node scripts/setup-codex.ts
+          node scripts/setup/setup-codex.ts
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Install the Jira MCP server
         run: |

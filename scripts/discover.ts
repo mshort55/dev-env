@@ -1,8 +1,9 @@
+import { printUsage } from './lib/usage.ts';
 import { execFileSync } from 'node:child_process';
 import { closeSync, lstatSync, openSync, readSync } from 'node:fs';
 import { extname, join } from 'node:path';
 
-const excluded = new Set(['archive', '.git', '.nox', '.venv', '__pycache__', 'node_modules']);
+const excluded = ['archive', '.git', '.nox', '.venv', '__pycache__', 'node_modules'];
 
 function hasShellShebang(path: string): boolean {
   const fd = openSync(path, 'r');
@@ -31,7 +32,7 @@ export function discover(root: string) {
     if (
       !name ||
       name.startsWith('verifications/evidence/') ||
-      name.split('/').some((part) => excluded.has(part))
+      name.split('/').some((part) => excluded.includes(part))
     )
       continue;
     const path = join(root, name);
@@ -45,4 +46,17 @@ export function discover(root: string) {
   return sources;
 }
 
-if (import.meta.main) console.log(JSON.stringify(discover(process.cwd())));
+function main() {
+  if (process.argv.length > 2) return printUsage('node scripts/discover.ts');
+  console.log(JSON.stringify(discover(process.cwd())));
+  return 0;
+}
+
+if (import.meta.main) {
+  try {
+    process.exitCode = main();
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exitCode = 1;
+  }
+}

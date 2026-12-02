@@ -1,26 +1,24 @@
-import { workspaceCredentialsDirectory } from './lib/workspace-credentials.ts';
-import { writeCredential } from './lib/credential-file.ts';
-import { ensureProfileLine } from './lib/shell-profile.ts';
-import { unlock } from './lib/unlock-keepass.ts';
+import { printUsage } from '../lib/usage.ts';
+import { workspaceCredentialsDirectory } from '../lib/workspace-credentials.ts';
+import { writeCredential } from '../lib/credential-file.ts';
+import { ensureProfileLine } from '../lib/shell-profile.ts';
+import { unlock } from '../lib/unlock-keepass.ts';
 import { existsSync, mkdirSync, chmodSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import kdbx from 'kdbxweb';
 
-const skipped = new Set<string>();
-const failed = new Set<string>();
+type Refresh = { entries: Map<string, kdbx.KdbxEntry>; skipped: Set<string>; failed: Set<string> };
 function field(entry: kdbx.KdbxEntry | undefined, name: string) {
   const value = entry?.fields.get(name);
   return typeof value === 'string' ? value : value?.getText();
 }
 
-type Entries = Map<string, kdbx.KdbxEntry>;
-
-function password(entries: Entries, title: string) {
-  const value = field(entries.get(title), 'Password');
+function password(refresh: Refresh, title: string) {
+  const value = field(refresh.entries.get(title), 'Password');
   if (!value) {
-    (entries.has(title) ? failed : skipped).add(title);
+    (refresh.entries.has(title) ? refresh.failed : refresh.skipped).add(title);
     console.log(`  ⚠️  Warning: ${title} entry not found or has no password`);
   }
   return value;
@@ -31,14 +29,14 @@ function shellQuote(value: string) {
   return "'" + value.replaceAll("'", `'"'"'`) + "'";
 }
 
-function googleWorkspace(entries: Entries) {
+function googleWorkspace(refresh: Refresh) {
   console.log('Setting up Google Workspace MCP credentials...');
   const idTitle = 'google_workspace_mcp_env_GOOGLE_OAUTH_CLIENT_ID';
   const secretTitle = 'google_workspace_mcp_env_GOOGLE_OAUTH_CLIENT_SECRET';
-  const id = password(entries, idTitle);
-  const secret = password(entries, secretTitle);
+  const id = password(refresh, idTitle);
+  const secret = password(refresh, secretTitle);
   if (!id || !secret) {
-    if (id || secret) failed.add(id ? secretTitle : idTitle);
+    if (id || secret) refresh.failed.add(id ? secretTitle : idTitle);
     console.log(
       '  ⚠️  Skipping Google Workspace MCP credentials until both OAuth entries are available',
     );
@@ -54,13 +52,13 @@ function googleWorkspace(entries: Entries) {
   console.log('Google Workspace MCP credentials configured');
 }
 
-function ssh(entries: Entries) {
+function ssh(refresh: Refresh) {
   console.log('Setting up SSH keys...');
-  const entry = entries.get('ssh');
+  const entry = refresh.entries.get('ssh');
   const privateKey = field(entry, 'Password');
   const publicKey = field(entry, 'Notes');
   if (!entry) {
-    skipped.add('ssh');
+    refresh.skipped.add('ssh');
     console.log('⚠️  Warning: No SSH entry found in database');
   } else if (!privateKey || !publicKey)
     throw new Error('SSH entry requires private and public key fields');
@@ -74,12 +72,12 @@ function ssh(entries: Entries) {
   }
 }
 
-function gpg(entries: Entries) {
+function gpg(refresh: Refresh) {
   console.log('Setting up GPG key...');
-  const entry = entries.get('gpg');
+  const entry = refresh.entries.get('gpg');
   const key = field(entry, 'Password');
   if (!entry || !key) {
-    (entry ? failed : skipped).add('gpg');
+    (entry ? refresh.failed : refresh.skipped).add('gpg');
     console.log(
       entry
         ? '⚠️  Warning: GPG entry has no password (private key)'
@@ -98,7 +96,7 @@ function gpg(entries: Entries) {
 }
 
 function environment(
-  entries: Entries,
+  refresh: Refresh,
   name: string,
   section: string,
   titles: Record<string, string>,
@@ -107,7 +105,7 @@ function environment(
   console.log(`Setting up ${section}...`);
   const exports = [];
   for (const [variable, title] of Object.entries(titles)) {
-    let value = password(entries, title);
+    let value = password(refresh, title);
     if (!value) continue;
     if (unquote) value = value.trim().replace(/^(['"])([\s\S]*)\1$/, '$2');
     exports.push(`export ${variable}=${shellQuote(value)}\n`);
@@ -130,16 +128,16 @@ function environment(
   console.log(`${section} config complete`);
 }
 
-function credentialFile(entries: Entries, title: string) {
+function credentialFile(refresh: Refresh, title: string) {
   const path = join(homedir(), title);
-  const value = password(entries, title);
+  const value = password(refresh, title);
   if (value) {
     writeCredential(path, value);
     console.log(`  - ${title} configured`);
   }
 }
 
-function git(entries: Entries) {
+function git(refresh: Refresh) {
   console.log('Setting up git configuration...');
   const settings = {
     'user.email': 'email',
@@ -147,15 +145,15 @@ function git(entries: Entries) {
     'user.signingkey': 'git_signingkey',
   };
   for (const [name, title] of Object.entries(settings)) {
-    const value = password(entries, title);
+    const value = password(refresh, title);
     if (!value) continue;
     const result = spawnSync('git', ['config', '--global', name, value], { encoding: 'utf8' });
-    if (result.status !== 0) failed.add('git ' + name);
+    if (result.status !== 0) refresh.failed.add('git ' + name);
   }
   for (const name of ['commit.gpgsign', 'tag.gpgsign']) {
     const result = spawnSync('git', ['config', '--global', name, 'true'], { encoding: 'utf8' });
     if (result.status !== 0) {
-      failed.add('git ' + name);
+      refresh.failed.add('git ' + name);
     }
   }
 }
@@ -168,26 +166,27 @@ function configure(database: kdbx.Kdbx) {
       if (title && !entries.has(title)) entries.set(title, entry);
     }
   }
+  const refresh: Refresh = { entries, skipped: new Set(), failed: new Set() };
   function install(label: string, operation: () => void) {
     try {
       operation();
     } catch {
-      failed.add(label);
+      refresh.failed.add(label);
       console.error(`Could not install ${label}`);
     }
   }
-  install('ssh', () => ssh(entries));
-  install('gpg', () => gpg(entries));
+  install('ssh', () => ssh(refresh));
+  install('gpg', () => gpg(refresh));
   for (const path of [
     '.config/gcloud/application_default_credentials.json',
     '.config/gh/hosts.yml',
     '.docker/config.json',
   ]) {
-    install(path, () => credentialFile(entries, path));
+    install(path, () => credentialFile(refresh, path));
   }
   install('gcloud credentials.db', () => {
     const title = '.config/gcloud/credentials.db';
-    const entry = entries.get(title);
+    const entry = refresh.entries.get(title);
     const attachment = entry?.binaries.values().next().value;
     if (attachment) {
       const data = 'value' in attachment ? attachment.value : attachment;
@@ -197,7 +196,7 @@ function configure(database: kdbx.Kdbx) {
       );
       console.log(`  - ${title} configured`);
     } else {
-      (entry ? failed : skipped).add(title);
+      (entry ? refresh.failed : refresh.skipped).add(title);
       console.log(`  ⚠️  Warning: ${title} entry ${entry ? 'has no attachments' : 'not found'}`);
     }
   });
@@ -207,7 +206,7 @@ function configure(database: kdbx.Kdbx) {
     titles: Record<string, string>,
     unquote = false,
   ) {
-    install(section, () => environment(entries, name, section, titles, unquote));
+    install(section, () => environment(refresh, name, section, titles, unquote));
   }
   installEnvironment('claude', 'Claude Code environment variables', {
     ANTHROPIC_VERTEX_PROJECT_ID: 'claude_env_ANTHROPIC_VERTEX_PROJECT_ID',
@@ -230,30 +229,35 @@ function configure(database: kdbx.Kdbx) {
     JIRA_SERVER_URL: 'jira_mcp_env_JIRA_SERVER_URL',
   });
   installEnvironment('enmaas', 'EnMaaS environment variable', { ENMAAS_KEY: 'enmaas_key' });
-  install('Google Workspace', () => googleWorkspace(entries));
-  install('Git', () => git(entries));
+  install('Google Workspace', () => googleWorkspace(refresh));
+  install('Git', () => git(refresh));
+  return refresh;
 }
 
-const path = process.env.KEEPASS_DB_PATH;
-if (!path) {
-  console.log('⚠️  Error: KEEPASS_DB_PATH environment variable not set');
-  process.exitCode = 1;
-} else if (!existsSync(path)) {
-  console.log(`⚠️  Error: KeePass database not found at ${path}`);
-  process.exitCode = 1;
-} else {
+async function main() {
+  if (process.argv.length > 2) return printUsage('node scripts/setup/bootstrap-secrets.ts');
+  const path = process.env.KEEPASS_DB_PATH;
+  if (!path) throw new Error('KEEPASS_DB_PATH environment variable not set');
+  if (!existsSync(path)) throw new Error(`KeePass database not found at ${path}`);
   const database = await unlock(path);
-  if (database) {
-    console.log('\nSuccessfully opened KeePass database\n');
-    configure(database);
-    console.log(
-      `Credential refresh complete. Optional entries absent: ${skipped.size}. Failed: ${failed.size}.`,
-    );
-    if (failed.size) {
-      console.error('Failed to configure: ' + [...failed].join(', '));
-      process.exitCode = 1;
-    }
-  } else {
+  if (!database) return 1;
+  console.log('\nSuccessfully opened KeePass database\n');
+  const { skipped, failed } = configure(database);
+  console.log(
+    `Credential refresh complete. Optional entries absent: ${skipped.size}. Failed: ${failed.size}.`,
+  );
+  if (failed.size) {
+    console.error('Failed to configure: ' + [...failed].join(', '));
+    return 1;
+  }
+  return 0;
+}
+
+if (import.meta.main) {
+  try {
+    process.exitCode = await main();
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
     process.exitCode = 1;
   }
 }

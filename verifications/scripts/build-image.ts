@@ -1,14 +1,14 @@
+import { printUsage } from '../../scripts/lib/usage.ts';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { closeSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
 import { constants } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 
-const repo = resolve(import.meta.dirname, '../..');
 const dockerfile = '.devcontainer/dev/Dockerfile';
 type Engine = 'docker' | 'podman';
 
-function buildArgs() {
+function buildArgs(repo: string) {
   const example = new Map(
     readFileSync(join(repo, '.env.example'), 'utf8')
       .split('\n')
@@ -73,7 +73,8 @@ export async function buildImage(
   const tag = `dev-env:verify-${runId.slice(0, 64)}-${randomUUID()}`;
   mkdirSync(out, { recursive: true, mode: 0o700 });
   const file = (name: string) => join(out, name);
-  const args = buildArgs();
+  const repo = resolve(import.meta.dirname, '../..');
+  const args = buildArgs(repo);
   writeFileSync(file('build-args.txt'), args.join('\n') + '\n');
   writeFileSync(
     file('build.env'),
@@ -120,24 +121,25 @@ export async function buildImage(
   return 0;
 }
 
-if (import.meta.main) {
+async function main() {
   const [engine, runDirectory, ...extra] = process.argv.slice(2);
   if ((engine !== 'docker' && engine !== 'podman') || extra.length) {
-    console.error(
-      'usage: node verifications/scripts/build-image.ts docker|podman [RUN_EVIDENCE_DIR]',
-    );
-    process.exitCode = 2;
+    return printUsage('node verifications/scripts/build-image.ts docker|podman [RUN_EVIDENCE_DIR]');
   } else {
     const evidence = runDirectory
       ? resolve(runDirectory)
-      : join(repo, 'verifications/evidence', randomUUID());
+      : resolve(import.meta.dirname, '../evidence', randomUUID());
     const runId = basename(evidence);
     console.log(`image engine=${engine} evidence=${evidence}`);
-    try {
-      process.exitCode = await buildImage(engine, runId, evidence);
-    } catch (error) {
-      console.error(`build-image: ${error instanceof Error ? error.message : error}`);
-      process.exitCode = 1;
-    }
+    return buildImage(engine, runId, evidence);
+  }
+}
+
+if (import.meta.main) {
+  try {
+    process.exitCode = await main();
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exitCode = 1;
   }
 }

@@ -81,3 +81,12 @@ test('Codex resolves a writable project, shared docs and an additional checkout 
   for (const dir of [project, docs, extra])
     assert.ok(writable?.includes(dir), `Missing writable root ${dir}`);
 });
+
+test('a missing launcher option value reports usage before switching users', () => {
+  const run = spawnSync(process.execPath, ['scripts/container/agent-run.ts', '--also'], {
+    encoding: 'utf8',
+  });
+  assert.equal(run.status, 2);
+  assert.equal(run.stdout, '');
+  assert.match(run.stderr, /--also requires a directory/);
+});

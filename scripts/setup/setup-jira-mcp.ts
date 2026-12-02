@@ -1,10 +1,8 @@
+import { printUsage } from '../lib/usage.ts';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-
-process.env.PATH = join(homedir(), '.local/bin') + ':' + process.env.PATH;
-process.umask(0o077);
 
 function setupCodex() {
   const dir = process.env.CODEX_HOME || join(homedir(), '.codex');
@@ -61,5 +59,25 @@ function setupClaude() {
   }
 }
 
-if (process.argv[2] === 'claude') setupClaude();
-else setupCodex();
+function main() {
+  const args = process.argv.slice(2);
+  if (args.length > 1 || (args.length === 1 && !['codex', 'claude'].includes(args[0]))) {
+    return printUsage('setup-jira-mcp.ts [codex|claude]');
+  }
+  process.env.PATH = join(homedir(), '.local/bin') + ':' + process.env.PATH;
+  process.umask(0o077);
+
+  if (args[0] === 'claude') setupClaude();
+  else setupCodex();
+
+  return 0;
+}
+
+if (import.meta.main) {
+  try {
+    process.exitCode = main();
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exitCode = 1;
+  }
+}

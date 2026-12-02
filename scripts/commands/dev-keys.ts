@@ -7,24 +7,19 @@ import { join } from 'node:path';
 const usage =
   'Usage: dev-keys open <duration> | open-indefinitely | close\nUse whole minutes or hours, e.g. 15m or 2h.';
 const maximumSeconds = 2147483647;
-const directory = join(homedir(), '.ssh/dev-keys');
-const cancellation = join(directory, 'cancel');
-const socket = join(directory, 'agent.sock');
-const identity = join(homedir(), '.ssh/id_ed25519');
-const env: NodeJS.ProcessEnv = {
-  ...process.env,
-  SSH_AUTH_SOCK: socket,
-  SSH_ASKPASS_REQUIRE: 'never',
-};
-
-function run(command: string, args: string[], quiet = false) {
+function run(env: NodeJS.ProcessEnv, command: string, args: string[], quiet = false) {
   const result = spawnSync(command, args, { env, stdio: quiet ? 'ignore' : 'inherit' });
   if (result.error) throw result.error;
   if (result.status !== 0) throw new Error(`${command} failed (${result.signal ?? result.status})`);
 }
 
 // Keep the controller alive to revoke both keys if a terminal prompt is interrupted.
-async function prompt(command: string, args: string[]) {
+async function prompt(
+  env: NodeJS.ProcessEnv,
+  cancellation: string,
+  command: string,
+  args: string[],
+) {
   if (existsSync(cancellation)) throw new Error('Opening cancelled');
   const child = spawn(command, args, { env, stdio: 'inherit' });
   const signals = ['SIGINT', 'SIGHUP', 'SIGTERM'] as const;
@@ -55,7 +50,7 @@ async function prompt(command: string, args: string[]) {
   }
 }
 
-function agentAvailable() {
+function agentAvailable(env: NodeJS.ProcessEnv) {
   const result = spawnSync('ssh-add', ['-l'], { env, stdio: 'ignore' });
   if (result.error) throw result.error;
   if (result.status === 2) return false;
@@ -63,12 +58,12 @@ function agentAvailable() {
   return true;
 }
 
-function close() {
+function close(env: NodeJS.ProcessEnv) {
   // Attempt both revocations even if one agent is unavailable.
   try {
-    if (agentAvailable()) run('ssh-add', ['-D']);
+    if (agentAvailable(env)) run(env, 'ssh-add', ['-D']);
   } finally {
-    run('gpgconf', ['--kill', 'gpg-agent']);
+    run(env, 'gpgconf', ['--kill', 'gpg-agent']);
   }
 }
 
@@ -87,10 +82,10 @@ function parse(args: string[]) {
       if (seconds <= maximumSeconds) return { action, seconds, duration };
     }
   }
-  throw new Error(usage);
+  return undefined;
 }
 
-function acquire(name: string, wait = true) {
+function acquire(directory: string, name: string, wait = true) {
   const fd = openSync(join(directory, name), 'a', 0o600);
   const result = spawnSync('flock', [...(wait ? [] : ['-n']), '-x', '3'], {
     stdio: ['ignore', 'ignore', 'inherit', fd],
@@ -101,24 +96,43 @@ function acquire(name: string, wait = true) {
 }
 
 async function main() {
-  const { action, seconds, duration } = parse(process.argv.slice(2));
-  if (action === '--help') return console.log(usage);
+  const options = parse(process.argv.slice(2));
+  if (!options) {
+    console.error(usage);
+    return 2;
+  }
+  const { action, seconds, duration } = options;
+  if (action === '--help') {
+    console.log(usage);
+    return 0;
+  }
+  const directory = join(homedir(), '.ssh/dev-keys');
+  const cancellation = join(directory, 'cancel');
+  const socket = join(directory, 'agent.sock');
+  const identity = join(homedir(), '.ssh/id_ed25519');
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    SSH_AUTH_SOCK: socket,
+    SSH_ASKPASS_REQUIRE: 'never',
+  };
+
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   // Serialize admission only. Close can request cancellation while an opener holds the session lock.
-  const admission = acquire('admission');
+  const admission = acquire(directory, 'admission');
   let lock: number;
   try {
     if (action === 'close') {
       writeFileSync(cancellation, '', { mode: 0o600 });
-      lock = acquire('lock');
+      lock = acquire(directory, 'lock');
       try {
-        close();
+        close(env);
       } finally {
         closeSync(lock);
       }
-      return console.log('Closed the dedicated SSH agent identities and GPG cache.');
+      console.log('Closed the dedicated SSH agent identities and GPG cache.');
+      return 0;
     }
-    lock = acquire('lock', false);
+    lock = acquire(directory, 'lock', false);
     rmSync(cancellation, { force: true });
   } finally {
     closeSync(admission);
@@ -129,16 +143,20 @@ async function main() {
     env.GPG_TTY = tty.stdout.trim();
     const key = spawnSync('git', ['config', '--get', 'user.signingkey'], { encoding: 'utf8' });
     if (key.status !== 0 || !key.stdout.trim()) throw new Error('Set Git user.signingkey first');
-    close();
+    close(env);
     try {
-      if (!agentAvailable()) {
+      if (!agentAvailable(env)) {
         rmSync(socket, { force: true });
-        run('ssh-agent', ['-a', socket], true);
+        run(env, 'ssh-agent', ['-a', socket], true);
       }
-      await prompt('ssh-add', [...(seconds ? ['-t', String(seconds)] : []), identity]);
+      await prompt(env, cancellation, 'ssh-add', [
+        ...(seconds ? ['-t', String(seconds)] : []),
+        identity,
+      ]);
       // GnuPG uses numeric TTLs. The manual-close mode gets a ceiling of about 68 years.
       const ttl = String(seconds || maximumSeconds);
       run(
+        env,
         'gpg-agent',
         [
           '--daemon',
@@ -150,7 +168,7 @@ async function main() {
         ],
         true,
       );
-      await prompt('gpg', [
+      await prompt(env, cancellation, 'gpg', [
         '--yes',
         '--pinentry-mode',
         'loopback',
@@ -161,9 +179,9 @@ async function main() {
         '--detach-sign',
         '/dev/null',
       ]);
-      run('ssh-add', ['-l'], true);
+      run(env, 'ssh-add', ['-l'], true);
     } catch (error) {
-      close();
+      close(env);
       throw error;
     }
     console.log(
@@ -172,11 +190,14 @@ async function main() {
   } finally {
     closeSync(lock);
   }
+  return 0;
 }
 
-try {
-  await main();
-} catch (error) {
-  console.error(error instanceof Error ? error.message : error);
-  process.exitCode = 1;
+if (import.meta.main) {
+  try {
+    process.exitCode = await main();
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exitCode = 1;
+  }
 }
