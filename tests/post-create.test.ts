@@ -76,6 +76,7 @@ function workstation(t: TestContext) {
     'setup-codex',
     'setup-jira-mcp',
     'setup-google-workspace-mcp',
+    'setup-red-hat-documentation-mcp',
   ]) {
     writeFileSync(
       join(repo, 'scripts', step + '.ts'),
@@ -109,6 +110,7 @@ test('container creation installs workspace settings and CLIs and loads credenti
     'setup-codex',
     'setup-jira-mcp',
     'setup-google-workspace-mcp',
+    'setup-red-hat-documentation-mcp',
   ]);
   execFileSync(process.execPath, [join(env.DEV_ENV_DIR, 'scripts/container/post-create.ts')], {
     env,

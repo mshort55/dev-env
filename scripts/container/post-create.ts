@@ -100,5 +100,6 @@ if (
 run(process.execPath, join(repo, 'scripts/setup-codex.ts'));
 run(process.execPath, join(repo, 'scripts/setup-jira-mcp.ts'));
 run(process.execPath, join(repo, 'scripts/setup-google-workspace-mcp.ts'));
+run(process.execPath, join(repo, 'scripts/setup-red-hat-documentation-mcp.ts'));
 
 ensureProfileLine(join(home, '.bashrc'), 'source "$DEV_ENV_DIR/scripts/container/shell-init.bash"');

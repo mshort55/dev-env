@@ -49,6 +49,8 @@ Codex CLI and update an existing managed daemon. To verify this lifecycle in
 disposable homes, run `node --test tests/codex-install-lifecycle.ts` with network access.
 To repeat Jira registration inside the container, run `node scripts/setup-jira-mcp.ts claude`
 for Claude Code or `node scripts/setup-jira-mcp.ts` for Codex from the checkout.
+Container creation also registers the Red Hat documentation server for Codex.
+Run `codex mcp login red-hat-documentation` inside the container to sign in.
 
 ### Restricted Codex sessions
 
