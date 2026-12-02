@@ -1,3 +1,4 @@
+import { runCli } from './helpers/cli.ts';
 import { writeKeePassFixture } from '../verifications/lib/keepass-fixture.ts';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -23,10 +24,7 @@ test('manual refresh explains missing database configuration before prompting', 
   const home = mkdtempSync(join(tmpdir(), 'dev-env-secrets-'));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   for (const path of ['', join(home, 'missing.kdbx')]) {
-    const result = spawnSync(process.execPath, [bootstrap], {
-      env: { HOME: home, KEEPASS_DB_PATH: path },
-      encoding: 'utf8',
-    });
+    const result = runCli([bootstrap], { env: { HOME: home, KEEPASS_DB_PATH: path } });
     assert.equal(result.status, 1);
     assert.ok(
       result.stderr.includes(
@@ -43,8 +41,7 @@ test('PTY driver answers consecutive prompts and preserves the exit status and t
   const home = mkdtempSync(join(tmpdir(), 'dev-env-pty-'));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const transcript = join(home, 'transcript');
-  const result = spawnSync(
-    process.execPath,
+  const result = runCli(
     [
       'verifications/scripts/pty-run.ts',
       '--transcript',
@@ -60,7 +57,7 @@ test('PTY driver answers consecutive prompts and preserves the exit status and t
       '-c',
       'test -t 0 || exit 9; echo "prompt one"; read -r reply; echo "received $reply"; exit 7',
     ],
-    { env: { HOME: home, PATH: process.env.PATH }, encoding: 'utf8' },
+    { env: { HOME: home, PATH: process.env.PATH } },
   );
   assert.equal(result.status, 7, result.stderr);
   assert.match(readFileSync(transcript, 'utf8'), /received hello/);
@@ -71,8 +68,7 @@ const fixturePassword = 'disposable-master';
 
 function refresh(home: string, answers: string[]) {
   const transcript = join(home, 'transcript');
-  const result = spawnSync(
-    process.execPath,
+  const result = runCli(
     [
       'verifications/scripts/pty-run.ts',
       '--transcript',
@@ -89,7 +85,6 @@ function refresh(home: string, answers: string[]) {
         CODEX_HOME: join(home, 'codex'),
         KEEPASS_DB_PATH: join(home, 'test.kdbx'),
       },
-      encoding: 'utf8',
     },
   );
   const output = readFileSync(transcript, 'utf8');

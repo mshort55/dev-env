@@ -8,4 +8,6 @@ Use named helpers for distinct steps so readers can follow the workflow in `main
 
 Commands write errors to stderr and return 0 for success or help, 2 for invalid arguments, and 1 for ordinary failure. A launcher can relay its child’s exit status.
 
+Clarification (2026-12-02). Setup and verification return 1 when a required command fails. Image verification records the engine’s build status in `build.exit` for diagnosis and reports signal interruptions separately. The terminal test driver preserves the child’s exit status so tests can assert it. [Image verification tests](../../tests/image.test.ts) · [Terminal driver test](../../tests/bootstrap-secrets.test.ts)
+
 `npm run lint` enforces the layout and entry-point rules. Passing and failing fixtures check the rules when the TypeScript compiler changes. [Checker](../../scripts/lib/script-structure.ts) · [Fixtures](../../tests/script-structure.test.ts)

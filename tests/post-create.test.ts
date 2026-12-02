@@ -1,11 +1,24 @@
+import { runCli } from './helpers/cli.ts';
 import assert from 'node:assert/strict';
 import { execFile, execFileSync, spawnSync } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { test, type TestContext } from 'node:test';
+import { promisify } from 'node:util';
 
 const source = resolve(import.meta.dirname, '..');
+
+test('post-create reports a failed setup step as exit 1', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'dev-env-post-create-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, 'sudo'), '#!/bin/sh\nexit 17\n', { mode: 0o700 });
+  const result = runCli(['scripts/container/post-create.ts'], {
+    env: { HOME: dir, PATH: dir, DEV_ENV_DIR: dir },
+  });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /sudo chown/);
+});
 
 function workstation(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), 'dev-env-workstation-'));
@@ -137,13 +150,12 @@ test('two new terminals share one unlocked login collection', {
     process.platform !== 'linux' || spawnSync('gnome-keyring-daemon', ['--version']).status !== 0,
 }, async (t) => {
   const { env } = workstation(t);
-  const terminal = (command = '') =>
-    new Promise<string>((resolve, reject) => {
-      execFile(
-        'bash',
-        [
-          '-ec',
-          `
+  async function terminal(command = '') {
+    const { stdout } = await promisify(execFile)(
+      'bash',
+      [
+        '-ec',
+        `
       . "$HOME/.bashrc"
       ${command}
       echo "$DBUS_SESSION_BUS_PID"
@@ -151,14 +163,11 @@ test('two new terminals share one unlocked login collection', {
       dbus-send --session --print-reply --dest=org.freedesktop.secrets /org/freedesktop/secrets/collection/login \
         org.freedesktop.DBus.Properties.Get string:org.freedesktop.Secret.Collection string:Locked
     `,
-        ],
-        { env, timeout: 15000 },
-        (error, stdout, stderr) => {
-          if (error) reject(new Error(stderr || error.message));
-          else resolve(stdout);
-        },
-      );
-    });
+      ],
+      { env, timeout: 15000 },
+    );
+    return stdout;
+  }
   const [first, second] = await Promise.all([terminal(), terminal()]);
   const pid = Number(first.split('\n')[0]);
   if (pid > 1) t.after(() => process.kill(pid, 'SIGTERM'));
@@ -176,10 +185,7 @@ test('two new terminals share one unlocked login collection', {
 test('failed keyring initialization emits no shell exports', (t) => {
   const { env, bin } = workstation(t);
   writeFileSync(join(bin, 'dbus-launch'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
-  const r = spawnSync(process.execPath, [join(env.DEV_ENV_DIR, 'scripts/container/keyring.ts')], {
-    env,
-    encoding: 'utf8',
-  });
+  const r = runCli([join(env.DEV_ENV_DIR, 'scripts/container/keyring.ts')], { env });
   assert.notEqual(r.status, 0);
   assert.equal(r.stdout, '');
   assert.match(r.stderr, /Could not start D-Bus/);

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import { closeSync, existsSync, writeFileSync, mkdirSync, openSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -43,13 +44,8 @@ async function prompt(
   }, 50);
   for (const signal of signals) process.on(signal, cancel);
   try {
-    await new Promise<void>((resolve, reject) => {
-      child.once('error', reject);
-      child.once('exit', (code, signal) => {
-        if (code === 0 && !cancelled) resolve();
-        else reject(new Error(`${command} failed (${signal ?? code})`));
-      });
-    });
+    const [code, signal] = await once(child, 'exit');
+    if (cancelled || code !== 0) throw new Error(`${command} failed (${signal ?? code})`);
   } finally {
     clearInterval(timer);
     clearTimeout(forceKill);

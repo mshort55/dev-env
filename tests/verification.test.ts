@@ -1,5 +1,5 @@
+import { runCli } from './helpers/cli.ts';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -8,8 +8,7 @@ const verify = resolve(import.meta.dirname, '../verifications/verify.ts');
 
 for (const succeeds of [true, false]) {
   test(`bootstrap keeps evidence and removes scratch after ${succeeds ? 'success' : 'failure'}`, () => {
-    const result = spawnSync(process.execPath, [verify, '--bootstrap-only'], {
-      encoding: 'utf8',
+    const result = runCli([verify, '--bootstrap-only'], {
       env: succeeds ? process.env : { ...process.env, PATH: '' },
       timeout: 120_000,
     });

@@ -1,15 +1,9 @@
 import { printUsage } from '../lib/usage.ts';
 import { ensureProfileLine } from '../lib/shell-profile.ts';
-import { spawnSync } from 'node:child_process';
+import { run } from '../lib/run.ts';
 import { copyFileSync, existsSync, mkdirSync, statSync } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
 import { dirname, join } from 'node:path';
-
-function run(command: string, ...args: string[]) {
-  const result = spawnSync(command, args, { stdio: 'inherit' });
-  if (result.error) throw result.error;
-  if (result.status !== 0) process.exit(result.status ?? 1);
-}
 
 function installRepoDependencies() {
   const { uid, gid } = userInfo();

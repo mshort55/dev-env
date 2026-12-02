@@ -51,7 +51,7 @@ async function main() {
     const engine = args[1] === 'podman' ? 'podman' : 'docker';
     console.log(`image engine=${engine} evidence=${evidence}`);
     const imageStatus = await buildImage(engine, id, evidence);
-    status ||= imageStatus;
+    status = imageStatus || status;
   }
   if (!status) console.log('verified evidence=' + evidence);
   return status;

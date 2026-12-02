@@ -1,6 +1,7 @@
 import { printUsage } from '../../scripts/lib/usage.ts';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
 import { closeSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
 import { constants } from 'node:os';
 import { basename, join, resolve } from 'node:path';
@@ -25,36 +26,36 @@ function buildArgs(repo: string) {
   );
 }
 
-async function command(
-  engine: Engine,
-  args: string[],
-  stdout: string,
-  stderr = stdout,
-): Promise<number> {
+async function command(engine: Engine, args: string[], stdout: string, stderr = stdout) {
   const out = openSync(stdout, 'w');
   const err = stderr === stdout ? out : openSync(stderr, 'w');
   try {
     const child = spawn(engine, args, { stdio: ['ignore', out, err] });
-    const terminate = () => {
-      child.kill('SIGTERM');
+    let forwardedSignal: NodeJS.Signals | undefined;
+    const forward = (signal: NodeJS.Signals) => {
+      forwardedSignal = signal;
+      child.kill(signal);
     };
-    const interrupt = () => {
-      child.kill('SIGINT');
-    };
-    process.on('SIGTERM', terminate);
-    process.on('SIGINT', interrupt);
+    process.on('SIGTERM', forward);
+    process.on('SIGINT', forward);
     try {
-      return await new Promise((done, reject) => {
-        child.on('error', (error: NodeJS.ErrnoException) => {
-          reject(error.code === 'ENOENT' ? new Error(`${engine} is required`) : error);
-        });
-        child.on('close', (code, signal) =>
-          done(code ?? (signal ? 128 + constants.signals[signal] : 1)),
-        );
-      });
+      await once(child, 'close');
+      const signal = forwardedSignal ?? child.signalCode;
+      const status = signal ? 128 + constants.signals[signal] : Number(child.exitCode !== 0);
+      const engineStatus =
+        child.exitCode ?? (child.signalCode ? 128 + constants.signals[child.signalCode] : 1);
+      if (status) {
+        const reason = signal ?? `exit ${engineStatus}`;
+        console.error(`build-image: ${engine} ${args[0]} failed (${reason}); see ${stderr}`);
+      }
+      return { status, engineStatus };
+    } catch (error) {
+      if (error instanceof Error && 'code' in error && error.code === 'ENOENT')
+        throw new Error(`${engine} is required`);
+      throw error;
     } finally {
-      process.off('SIGTERM', terminate);
-      process.off('SIGINT', interrupt);
+      process.off('SIGTERM', forward);
+      process.off('SIGINT', forward);
     }
   } finally {
     closeSync(out);
@@ -81,38 +82,38 @@ export async function buildImage(
     `engine=${engine}\ntag=${tag}\nenv_file=.env.example\ndockerfile=${dockerfile}\ncontainer_started=no\n`,
   );
   const version = await command(engine, ['version'], file('engine-version.txt'));
-  if (version) return version;
-  const status = await command(
-    engine,
-    [
-      'build',
-      '--file',
-      join(repo, dockerfile),
-      '--tag',
-      tag,
-      ...args.flatMap((arg) => ['--build-arg', arg]),
-      repo,
-    ],
-    file('build.log'),
-  );
-  writeFileSync(file('build.exit'), status + '\n');
-  if (status) {
-    console.error(`build-image: ${engine} build failed; log is ${file('build.log')}`);
-    await command(engine, ['rmi', tag], file('rmi.out'), file('rmi.err'));
-    return status;
-  }
-  let inspection: number;
-  let removal: number;
+  if (version.status) return version.status;
+  let status = 0;
   try {
-    inspection = await command(
+    const build = await command(
       engine,
-      ['image', 'inspect', '--format', '{{.Id}}', tag],
-      file('image-id.txt'),
+      [
+        'build',
+        '--file',
+        join(repo, dockerfile),
+        '--tag',
+        tag,
+        ...args.flatMap((arg) => ['--build-arg', arg]),
+        repo,
+      ],
+      file('build.log'),
     );
+    writeFileSync(file('build.exit'), `${build.engineStatus}\n`);
+    status = build.status;
+    if (status === 0) {
+      const inspection = await command(
+        engine,
+        ['image', 'inspect', '--format', '{{.Id}}', tag],
+        file('image-id.txt'),
+      );
+      status = inspection.status;
+    }
   } finally {
-    removal = await command(engine, ['rmi', tag], file('rmi.out'), file('rmi.err'));
+    const removal = await command(engine, ['rmi', tag], file('rmi.out'), file('rmi.err'));
+    // An interruption during cleanup also interrupts verification.
+    if (!status || removal.status > 1) status = removal.status;
   }
-  if (inspection || removal) return inspection || removal;
+  if (status) return status;
   writeFileSync(
     file('side-effects.txt'),
     `engine=${engine}\ntag=${tag}\nimage_removed=yes\ncontainer_started=no\nenv_file=.env.example\nlatest_tag_used=no\nbuild_exit=0\n`,

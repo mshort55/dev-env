@@ -1,32 +1,24 @@
 import { printUsage } from '../lib/usage.ts';
+import { ensureCodexRegistration } from '../lib/codex-registration.ts';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { appendFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 function setupCodex() {
-  const dir = process.env.CODEX_HOME || join(homedir(), '.codex');
-  mkdirSync(dir, { recursive: true });
-  if (spawnSync('codex', ['mcp', 'get', 'jira'], { stdio: 'ignore' }).status === 0) {
-    console.log('Jira MCP is already registered with Codex; keeping its configuration.');
-  } else {
-    // Parse existing settings before appending. env_vars persists names only.
-    const options = { stdio: 'pipe' as const };
-    execFileSync('codex', ['mcp', 'list'], options);
-    appendFileSync(
-      join(dir, 'config.toml'),
-      `
-[mcp_servers.jira]
-command = "python3"
+  const added = ensureCodexRegistration(
+    'jira',
+    `command = "python3"
 args = ["-m", "jira_mcp_server.main"]
 env_vars = ["JIRA_SERVER_URL", "JIRA_ACCESS_TOKEN", "JIRA_EMAIL"]
-startup_timeout_sec = 60
-`,
-    );
-    execFileSync('codex', ['mcp', 'get', 'jira'], options);
+startup_timeout_sec = 60`,
+  );
+  if (added) {
     console.log(
       'Jira MCP registered with Codex. Start Codex from a shell with the KeePass-loaded JIRA_* variables.',
     );
+  } else {
+    console.log('Jira MCP is already registered with Codex; keeping its configuration.');
   }
 }
 

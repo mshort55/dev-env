@@ -1,5 +1,6 @@
+import { runCli } from './helpers/cli.ts';
 import assert from 'node:assert/strict';
-import { execFile, spawnSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
@@ -33,13 +34,12 @@ else if (cmd === 'build') {
     { mode: 0o700 },
   );
   const state = join(dir, 'engine-state');
-  const run = spawnSync(process.execPath, ['verifications/scripts/build-image.ts', 'podman'], {
+  const run = runCli(['verifications/scripts/build-image.ts', 'podman'], {
     env: {
       ...process.env,
       PATH: join(dir, 'bin') + delimiter + process.env.PATH,
       IMAGE_STATE: state,
     },
-    encoding: 'utf8',
   });
   assert.equal(run.status, 0, run.stderr);
   const out = /built feature=container-image evidence=(.+)/.exec(run.stdout)?.[1];
@@ -52,9 +52,8 @@ else if (cmd === 'build') {
 });
 
 test('a missing Docker executable reports the prerequisite and retains its evidence location', (t) => {
-  const run = spawnSync(process.execPath, ['verifications/scripts/build-image.ts', 'docker'], {
+  const run = runCli(['verifications/scripts/build-image.ts', 'docker'], {
     env: { ...process.env, PATH: '' },
-    encoding: 'utf8',
   });
   const evidence = / evidence=(.+)/.exec(run.stdout)?.[1];
   assert.ok(evidence);
@@ -64,7 +63,7 @@ test('a missing Docker executable reports the prerequisite and retains its evide
   assert.ok(existsSync(join(evidence, 'container-image/build.env')));
 });
 
-test('a failed build preserves the engine status and transcript and removes any partial tag', (t) => {
+test('a failed build returns 1, records the engine status and removes any partial tag', (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'dev-env-test-image-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const state = join(dir, 'image-tag');
@@ -84,21 +83,44 @@ else if (command === 'build') {
 `,
     { mode: 0o700 },
   );
-  const run = spawnSync(
-    process.execPath,
-    ['verifications/scripts/build-image.ts', 'docker', join(dir, 'run')],
-    {
-      env: { ...process.env, PATH: dir, PARTIAL_TAG: state },
-      encoding: 'utf8',
-    },
-  );
+  const run = runCli(['verifications/scripts/build-image.ts', 'docker', join(dir, 'run')], {
+    env: { ...process.env, PATH: dir, PARTIAL_TAG: state },
+  });
   const out = join(dir, 'run/container-image');
-  assert.equal(run.status, 17, run.stderr);
+  assert.equal(run.status, 1, run.stderr);
   assert.match(run.stderr, /build failed/);
   assert.equal(readFileSync(join(out, 'build.log'), 'utf8').trim(), 'network unavailable');
   assert.equal(readFileSync(join(out, 'build.exit'), 'utf8').trim(), '17');
   assert.equal(existsSync(state), false);
   assert.equal(existsSync(join(out, 'image-id.txt')), false);
+});
+
+test('image verification distinguishes a caller interruption from an ordinary engine exit', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'dev-env-image-signal-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(
+    join(dir, 'docker'),
+    `#!${process.execPath}
+if (process.argv[2] === 'build') {
+  if (!process.env.INTERRUPT) process.exit(143);
+  process.on('SIGTERM', () => process.exit(0));
+  process.kill(process.ppid, 'SIGTERM');
+  setTimeout(() => process.exit(99), 2000);
+}
+`,
+    { mode: 0o700 },
+  );
+  for (const interrupted of [false, true]) {
+    const evidence = join(dir, interrupted ? 'interrupted' : 'failed');
+    const result = runCli(['verifications/scripts/build-image.ts', 'docker', evidence], {
+      env: { PATH: dir, INTERRUPT: interrupted ? 'yes' : '' },
+    });
+    assert.equal(result.status, interrupted ? 143 : 1, result.stderr);
+    assert.equal(
+      readFileSync(join(evidence, 'container-image/build.exit'), 'utf8'),
+      interrupted ? '0\n' : '143\n',
+    );
+  }
 });
 
 test('concurrent image checks with identical evidence basenames reserve different tags', async (t) => {

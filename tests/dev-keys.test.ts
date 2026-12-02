@@ -1,5 +1,6 @@
+import { runCli } from './helpers/cli.ts';
 import assert from 'node:assert/strict';
-import { execFile, spawnSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { existsSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -48,12 +49,12 @@ test('close cancels an opener waiting at the GPG prompt and revokes both identit
 
 test('dev-keys sends help to stdout and invalid invocations to stderr', () => {
   const script = resolve('scripts/commands/dev-keys.ts');
-  const help = spawnSync(process.execPath, [script, '--help'], { encoding: 'utf8' });
+  const help = runCli([script, '--help']);
   assert.equal(help.status, 0);
   assert.match(help.stdout, /Usage: dev-keys/);
   assert.equal(help.stderr, '');
   for (const args of [[], ['unknown'], ['open', '0h'], ['close', 'extra']]) {
-    const result = spawnSync(process.execPath, [script, ...args], { encoding: 'utf8' });
+    const result = runCli([script, ...args]);
     assert.equal(result.status, 2);
     assert.equal(result.stdout, '');
     assert.match(result.stderr, /Usage: dev-keys/);

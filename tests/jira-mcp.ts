@@ -46,15 +46,29 @@ function fixture(t: TestContext) {
   };
 }
 
-test('Codex keeps unrelated settings and forwards Jira credentials by name on repeated setup', (t) => {
+test('concurrent Jira and Red Hat setup preserve Codex settings and forward Jira credentials by name', async (t) => {
   const { run, config, env, options } = fixture(t);
   mkdirSync(env.CODEX_HOME);
   const original = '# Keep this comment\n[mcp_servers.other]\ncommand = "other-server"\n';
   writeFileSync(config, original);
-  const output = run();
+  const redHat = resolve(
+    import.meta.dirname,
+    '../scripts/setup/setup-red-hat-documentation-mcp.ts',
+  );
+  const results = await Promise.all(
+    [setup, redHat, setup].map((script) =>
+      promisify(execFile)(process.execPath, [script], options),
+    ),
+  );
   const contents = readFileSync(config, 'utf8');
   assert.ok(contents.startsWith(original));
-  assert.ok(!(contents + output).includes(env.JIRA_ACCESS_TOKEN));
+  assert.ok(!contents.includes(env.JIRA_ACCESS_TOKEN));
+  for (const { stdout, stderr } of results)
+    assert.ok(!(stdout + stderr).includes(env.JIRA_ACCESS_TOKEN));
+  const redHatServer = JSON.parse(
+    execFileSync('codex', ['mcp', 'get', 'red-hat-documentation', '--json'], options),
+  );
+  assert.equal(redHatServer.transport.url, 'https://docs-mcp.api.redhat.com/mcp');
   const { transport } = JSON.parse(
     execFileSync('codex', ['mcp', 'get', 'jira', '--json'], options),
   );

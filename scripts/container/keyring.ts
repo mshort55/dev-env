@@ -44,8 +44,17 @@ function unlocked(env: NodeJS.ProcessEnv) {
   return result.status === 0 && result.stdout.includes('boolean false');
 }
 
-function importOutput(env: NodeJS.ProcessEnv, output: string) {
-  for (const line of output.split('\n')) {
+function importSessionEnvironment(
+  env: NodeJS.ProcessEnv,
+  command: string,
+  args: string[],
+  failure: string,
+  input?: string,
+) {
+  const result = spawnSync(command, args, { env, input, encoding: 'utf8', timeout: 3000 });
+  if (result.error) throw new Error(`${failure}: ${result.error.message}`);
+  if (result.status !== 0) throw new Error(failure);
+  for (const line of result.stdout.split('\n')) {
     const index = line.indexOf('=');
     const name = line.slice(0, index);
     if (keys.includes(name)) env[name] = line.slice(index + 1);
@@ -55,28 +64,24 @@ function importOutput(env: NodeJS.ProcessEnv, output: string) {
 function ensureUnlockedKeyring(env: NodeJS.ProcessEnv) {
   const existingBus = busReady(env);
   if (!existingBus) {
-    const start = spawnSync('dbus-launch', [], { env, encoding: 'utf8', timeout: 3000 });
-    if (start.status !== 0) throw new Error('Could not start D-Bus');
-    importOutput(env, start.stdout);
+    importSessionEnvironment(env, 'dbus-launch', [], 'Could not start D-Bus');
   }
   if (!existingBus || !unlocked(env)) {
     // Unlock before --start. Replace a locked daemon on this session only.
     const args = existingBus ? ['--replace', '--unlock'] : ['--unlock'];
-    const unlock = spawnSync('gnome-keyring-daemon', args, {
+    importSessionEnvironment(
       env,
-      input: '\n',
-      encoding: 'utf8',
-      timeout: 3000,
-    });
-    if (unlock.status !== 0) throw new Error('Could not unlock the login keyring');
-    importOutput(env, unlock.stdout);
-    const start = spawnSync('gnome-keyring-daemon', ['--start', '--components=secrets,ssh'], {
+      'gnome-keyring-daemon',
+      args,
+      'Could not unlock the login keyring',
+      '\n',
+    );
+    importSessionEnvironment(
       env,
-      encoding: 'utf8',
-      timeout: 3000,
-    });
-    if (start.status !== 0) throw new Error('Could not start the login keyring');
-    importOutput(env, start.stdout);
+      'gnome-keyring-daemon',
+      ['--start', '--components=secrets,ssh'],
+      'Could not start the login keyring',
+    );
   }
   if (!busReady(env) || !unlocked(env))
     throw new Error('Keyring session is unavailable after startup');

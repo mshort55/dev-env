@@ -1,3 +1,4 @@
+import { runCli } from './helpers/cli.ts';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -146,10 +147,7 @@ test('the normal lint command reports misplaced scripts and oversized main funct
   assert.equal(spawnSync('git', ['init', '-q'], { cwd: root }).status, 0);
   writeFileSync(join(root, 'scripts/misplaced.ts'), executable);
   writeFileSync(join(root, 'scripts/setup/over-limit.ts'), mainWithNestedSteps(39));
-  const result = spawnSync(process.execPath, ['scripts/check.ts', 'lint'], {
-    cwd: root,
-    encoding: 'utf8',
-  });
+  const result = runCli(['scripts/check.ts', 'lint'], { cwd: root });
   assert.equal(result.status, 1);
   assert.ok(result.stderr.includes('scripts/misplaced.ts:1  Move the executable'), result.stderr);
   assert.match(result.stderr, /scripts\/setup\/over-limit\.ts:1  main contains 41 statements/);

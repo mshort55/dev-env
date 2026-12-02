@@ -28,18 +28,23 @@ function run(command: string, ...args: string[]) {
 function availableChecks(root: string): Record<string, () => void | Promise<void>> {
   const node = process.execPath;
   const biome = join(root, 'node_modules/.bin/biome');
+  let cachedFiles: string[] | undefined;
+  function typescriptFiles() {
+    cachedFiles ??= discover(root).typescript;
+    return cachedFiles;
+  }
   return {
     lint: async () => {
       const { checkScriptStructure } = await import('./lib/script-structure.ts');
-      const files = discover(root).typescript;
+      const files = typescriptFiles();
       const problems = checkScriptStructure(root, files);
       if (problems.length) console.error(problems.join('\n'));
       run(biome, 'lint', ...files);
       if (problems.length)
         throw new Error(`Script organization: ${problems.length} lint diagnostic(s)`);
     },
-    'format-check': () => run(biome, 'format', ...discover(root).typescript),
-    format: () => run(biome, 'format', '--write', ...discover(root).typescript),
+    'format-check': () => run(biome, 'format', ...typescriptFiles()),
+    format: () => run(biome, 'format', '--write', ...typescriptFiles()),
     types: () => {
       const scratch = mkdtempSync(join(tmpdir(), 'dev-env-typecheck-'));
       try {
@@ -49,7 +54,7 @@ function availableChecks(root: string): Record<string, () => void | Promise<void
           JSON.stringify({
             extends: join(root, 'tsconfig.json'),
             compilerOptions: { typeRoots: [join(root, 'node_modules/@types')] },
-            files: discover(root).typescript.map((file) => join(root, file)),
+            files: typescriptFiles().map((file) => join(root, file)),
             include: [],
           }),
         );
@@ -59,7 +64,7 @@ function availableChecks(root: string): Record<string, () => void | Promise<void
       }
     },
     tests: () => {
-      const tests = discover(root).typescript.filter(
+      const tests = typescriptFiles().filter(
         (path) => path.startsWith('tests/') && path.endsWith('.test.ts'),
       );
       if (!tests.length) throw new Error('No test files found');

@@ -1,3 +1,4 @@
+import { runCli } from './helpers/cli.ts';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { closeSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
@@ -83,9 +84,7 @@ test('Codex resolves a writable project, shared docs and an additional checkout 
 });
 
 test('a missing launcher option value reports usage before switching users', () => {
-  const run = spawnSync(process.execPath, ['scripts/container/agent-run.ts', '--also'], {
-    encoding: 'utf8',
-  });
+  const run = runCli(['scripts/container/agent-run.ts', '--also']);
   assert.equal(run.status, 2);
   assert.equal(run.stdout, '');
   assert.match(run.stderr, /--also requires a directory/);
