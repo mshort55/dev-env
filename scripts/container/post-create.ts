@@ -112,18 +112,18 @@ function main() {
   refreshAptSources();
   installDevKeys(repo, home);
   installWorkspaceClis(home, workspaceName);
-  installJiraEnvironment(repo, home);
+  // installJiraEnvironment(repo, home);
   installBashPreexec(home);
-  runSetupScript(repo, 'setup-jira-mcp.ts', 'claude');
+  // runSetupScript(repo, 'setup-jira-mcp.ts', 'claude');
 
   const database = process.env.KEEPASS_DB_PATH;
   if (database && statSync(database, { throwIfNoEntry: false })?.isFile()) {
     runSetupScript(repo, 'bootstrap-secrets.ts');
   }
   runSetupScript(repo, 'setup-codex.ts');
-  runSetupScript(repo, 'setup-jira-mcp.ts');
-  runSetupScript(repo, 'setup-google-workspace-mcp.ts');
-  runSetupScript(repo, 'setup-red-hat-documentation-mcp.ts');
+  // runSetupScript(repo, 'setup-jira-mcp.ts');
+  // runSetupScript(repo, 'setup-google-workspace-mcp.ts');
+  // runSetupScript(repo, 'setup-red-hat-documentation-mcp.ts');
 
   ensureProfileLine(
     join(home, '.bashrc'),
