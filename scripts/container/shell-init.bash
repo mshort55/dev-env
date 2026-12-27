@@ -15,4 +15,6 @@ eval "$(gh completion -s bash)"
 eval "$(atuin init bash)"
 
 if [[ -t 0 ]]; then export GPG_TTY="$(tty)"; fi
-source <(node "$DEV_ENV_DIR/scripts/container/keyring.ts")
+if [[ ${DEV_ENV_HEADLESS:-} != 1 ]]; then
+  source <(node "$DEV_ENV_DIR/scripts/container/keyring.ts")
+fi

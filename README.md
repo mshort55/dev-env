@@ -6,6 +6,10 @@ KeePass-based credential setup.
 
 ## Setup
 
+For an always-on Linux VM, use the [headless profile](#headless-vm) below.
+The workstation and headless profiles build the same image on native Linux
+ARM64 and AMD64 engines.
+
 1. Install VS Code with Dev Containers and configure your container engine.
    The current configuration uses Podman; on macOS, configure VS Code's
    `dev.containers.dockerPath` as `podman` and enable Compose in Podman Desktop.
@@ -25,10 +29,46 @@ KeePass-based credential setup.
      `/Repos/jira-mcp-server_stolostron`.
 
 4. Open this repository in VS Code and choose **Reopen in Container**.
+   Select `.devcontainer/dev/devcontainer.json` for the workstation if prompted.
    Enter your KeePass master password if credential setup is enabled.
 
 If you change `WORKSPACE_DIR_NAME`, also update `workspaceFolder` in
 [devcontainer.json](.devcontainer/dev/devcontainer.json).
+
+### Headless VM
+
+The [Headless VM profile](.devcontainer/headless/devcontainer.json) runs as
+`dev` under rootless Podman. Use one profile per Podman account. Both reserve
+that name. The Fedora playbooks in the `home` repository provision the runtime
+files, prepare the bind mounts, run creation and manage the systemd user service.
+Edit managed files on the controller and use the explicit rebuild action to
+deploy changes. Keep your projects in sibling directories under `~/Repos`.
+
+To use this profile on a separate, unmanaged Linux host, install the Dev
+Container CLI and a Compose provider for Podman. Follow step 2 above, match
+the UID from `id -u`, and create the host directories named in `.env`. Run
+from the repository root while connected to the Internet.
+
+```sh
+devcontainer up --docker-path podman --workspace-folder "$PWD" \
+  --config "$PWD/.devcontainer/headless/devcontainer.json"
+```
+
+On the VM, use `podman exec -it dev bash` or attach VS Code to the running
+container. Closing the editor leaves it running. On a managed VM, check
+`systemctl --user status dev-env.service` and `podman logs dev` if it fails
+to start. Boot resumes the existing container without installing software.
+
+Creation skips the workstation Claude settings, Jira setup and KeePass prompt.
+New shells skip automatic keyring startup. To opt in to credentials, provide
+your own database inside a mounted directory, then run
+`KEEPASS_DB_PATH=/path/to/database.kdbx node "$DEV_ENV_DIR/scripts/setup/bootstrap-secrets.ts"`
+inside the container. This writes credential files that can survive a restart.
+Open a fresh shell and use `dev-keys open 15m` to unlock configured keys
+temporarily. Use `dev-keys close` to end the session early.
+
+Docker-in-Docker runs privileged within the rootless Podman user namespace.
+Only mount directories you trust the development tools to read and modify.
 
 ## Configuration and persistence
 
@@ -53,6 +93,10 @@ Container creation also registers the Red Hat documentation server for Codex.
 Run `codex mcp login red-hat-documentation` inside the container to sign in.
 
 ### Restricted Codex sessions
+
+These instructions apply to the workstation profile. The Fedora VM keeps the
+workspace and repositories private to the developer account. Use `codex` as
+that user on the VM.
 
 Run `agent-run` from a project checkout to start Codex as the `agent` user.
 On first use, the launcher installs Codex in the agent’s home and Codex prompts
@@ -91,7 +135,7 @@ Use `npm run check -- --list` to list checks. The runner reports every failed
 check after the selected checks finish. Run `npm run format` to apply formatting
 or `npm run discover` to list the active sources.
 
-The full suite requires Linux ARM64, network access, Docker, Git, Bash, curl,
+The full suite runs in CI on Linux ARM64 and requires network access, Docker, Git, Bash, curl,
 Codex, Claude Code, the Python release in `.python-version` with the workstation’s Jira MCP package, uv and uvx.
 Run `npm run check -- jira` to start the installed Jira server through Claude and Codex against a disposable local Jira endpoint. The `lifecycle` check installs disposable copies of Codex
 and exercises its daemon under your user cache directory. To change this
@@ -100,11 +144,11 @@ temporary directory.
 Integration evidence stays under `verifications/evidence/`.
 
 To build the image alone, run `node verifications/scripts/build-image.ts docker`
-or select `podman` for the Linux ARM64 CI build. The command prints the evidence
+or select `podman` for the native Linux ARM64 and AMD64 CI builds. The command prints the evidence
 directory and removes its temporary image tag after inspection.
 
 Before merging changes to the Dockerfile, its build arguments, or files it
-copies, confirm the `Podman image build` CI check passed for the proposed change.
+copies, confirm both `Podman image build` CI jobs passed for the proposed change.
 For changes to host mounts, container features, or post-create setup, verify the
 affected behavior in a freshly rebuilt development container on the Mac.
 Choose **Dev Containers: Rebuild Container** in VS Code. Open two Bash terminals

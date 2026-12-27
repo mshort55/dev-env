@@ -1,4 +1,4 @@
-// Runs during an ARM64 image build, after the Dockerfile installs Node.
+// Runs during the image build, after the Dockerfile installs Node.
 import { execFileSync } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -33,16 +33,28 @@ function binary(url: string, path: string) {
   download(url, path);
   chmodSync(path, 0o755);
 }
+// Upstream release assets use several names for the same CPU.
+export function linuxArtifacts(arch: string) {
+  if (arch === 'arm64') {
+    return { deb: 'arm64', machine: 'aarch64', grpcurl: 'arm64', openshift: 'linux-arm64' };
+  }
+  if (arch === 'x64') {
+    return { deb: 'amd64', machine: 'x86_64', grpcurl: 'x86_64', openshift: 'linux' };
+  }
+  throw new Error(`Unsupported Linux architecture: ${arch}`);
+}
+
 function systemTools() {
+  const { deb, machine, grpcurl, openshift } = linuxArtifacts(process.arch);
   const bin = '/usr/local/bin';
   const compose = '/usr/local/lib/docker/cli-plugins/docker-compose';
   mkdirSync('/usr/local/lib/docker/cli-plugins', { recursive: true });
   binary(
-    `https://github.com/docker/compose/releases/download/v${version('DOCKER_COMPOSE')}/docker-compose-linux-aarch64`,
+    `https://github.com/docker/compose/releases/download/v${version('DOCKER_COMPOSE')}/docker-compose-linux-${machine}`,
     compose,
   );
   symlinkSync(compose, join(bin, 'docker-compose'));
-  archive(`https://go.dev/dl/go${version('GO')}.linux-arm64.tar.gz`, '/usr/local');
+  archive(`https://go.dev/dl/go${version('GO')}.linux-${deb}.tar.gz`, '/usr/local');
 
   download('https://packages.cloud.google.com/apt/doc/apt-key.gpg', 'cloud-key');
   run('gpg', '--dearmor', '-o', '/usr/share/keyrings/cloud.google.gpg', 'cloud-key');
@@ -56,7 +68,7 @@ function systemTools() {
   chmodSync(githubKey, 0o644);
   writeFileSync(
     '/etc/apt/sources.list.d/github-cli.list',
-    `deb [arch=arm64 signed-by=${githubKey}] https://cli.github.com/packages stable main\n`,
+    `deb [arch=${deb} signed-by=${githubKey}] https://cli.github.com/packages stable main\n`,
   );
   run('apt-get', 'update');
   run('apt-get', 'install', '-y', 'google-cloud-cli', 'gh');
@@ -64,47 +76,47 @@ function systemTools() {
   rmSync('/var/lib/apt/lists', { recursive: true, force: true });
 
   archive(
-    `https://mirror.openshift.com/pub/openshift-v4/clients/ocp/${version('OPENSHIFT')}/openshift-client-linux-arm64.tar.gz`,
+    `https://mirror.openshift.com/pub/openshift-v4/clients/ocp/${version('OPENSHIFT')}/openshift-client-${openshift}.tar.gz`,
     bin,
     'oc',
     'kubectl',
   );
   archive(
-    `https://github.com/mikefarah/yq/releases/download/v${version('YQ')}/yq_linux_arm64.tar.gz`,
+    `https://github.com/mikefarah/yq/releases/download/v${version('YQ')}/yq_linux_${deb}.tar.gz`,
     bin,
-    '--transform=s/yq_linux_arm64/yq/',
-    './yq_linux_arm64',
+    `--transform=s/yq_linux_${deb}/yq/`,
+    `./yq_linux_${deb}`,
   );
   binary(
-    `https://github.com/jqlang/jq/releases/download/jq-${version('JQ')}/jq-linux-arm64`,
+    `https://github.com/jqlang/jq/releases/download/jq-${version('JQ')}/jq-linux-${deb}`,
     join(bin, 'jq'),
   );
-  binary(`https://kind.sigs.k8s.io/dl/v${version('KIND')}/kind-linux-arm64`, join(bin, 'kind'));
+  binary(`https://kind.sigs.k8s.io/dl/v${version('KIND')}/kind-linux-${deb}`, join(bin, 'kind'));
   archive(
-    `https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize/v${version('KUSTOMIZE')}/kustomize_v${version('KUSTOMIZE')}_linux_arm64.tar.gz`,
+    `https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize/v${version('KUSTOMIZE')}/kustomize_v${version('KUSTOMIZE')}_linux_${deb}.tar.gz`,
     bin,
     'kustomize',
   );
   archive(
-    `https://github.com/fullstorydev/grpcurl/releases/download/v${version('GRPCURL')}/grpcurl_${version('GRPCURL')}_linux_arm64.tar.gz`,
+    `https://github.com/fullstorydev/grpcurl/releases/download/v${version('GRPCURL')}/grpcurl_${version('GRPCURL')}_linux_${grpcurl}.tar.gz`,
     bin,
     'grpcurl',
   );
   archive(
-    `https://github.com/bufbuild/buf/releases/download/v${version('BUF')}/buf-Linux-aarch64.tar.gz`,
+    `https://github.com/bufbuild/buf/releases/download/v${version('BUF')}/buf-Linux-${machine}.tar.gz`,
     '/usr/local',
     '--strip-components=1',
   );
-  download('https://awscli.amazonaws.com/awscli-exe-linux-aarch64.zip', 'aws.zip');
+  download(`https://awscli.amazonaws.com/awscli-exe-linux-${machine}.zip`, 'aws.zip');
   run('unzip', '-q', 'aws.zip');
   run('./aws/install');
   archive(
-    `https://github.com/atuinsh/atuin/releases/download/v${version('ATUIN')}/atuin-aarch64-unknown-linux-gnu.tar.gz`,
+    `https://github.com/atuinsh/atuin/releases/download/v${version('ATUIN')}/atuin-${machine}-unknown-linux-gnu.tar.gz`,
     bin,
     '--strip-components=1',
   );
   archive(
-    `https://github.com/zellij-org/zellij/releases/download/v${version('ZELLIJ')}/zellij-no-web-aarch64-unknown-linux-musl.tar.gz`,
+    `https://github.com/zellij-org/zellij/releases/download/v${version('ZELLIJ')}/zellij-no-web-${machine}-unknown-linux-musl.tar.gz`,
     bin,
   );
 }

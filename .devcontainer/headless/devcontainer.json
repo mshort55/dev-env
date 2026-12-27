@@ -1,0 +1,23 @@
+{
+  "name": "Headless VM",
+  "dockerComposeFile": [
+    "../../docker-compose.env-bridge.yml",
+    "../dev/compose.yml",
+    "compose.yml"
+  ],
+  "service": "dev",
+  "workspaceFolder": "/UbuntuSync",
+  "shutdownAction": "none",
+  "waitFor": "postCreateCommand",
+  "features": {
+    "ghcr.io/devcontainers/features/docker-in-docker:4.1.3": {
+      "version": "29.10.1-ubuntu24.04u1",
+      "moby": true,
+      "installDockerBuildx": false,
+      "enableNonRootDocker": true,
+      "mobyBuildxVersion": "0.39.1-ubuntu24.04u1",
+      "dockerDashComposeVersion": "none"
+    }
+  },
+  "postCreateCommand": "node \"$DEV_ENV_DIR/scripts/container/post-create.ts\""
+}
