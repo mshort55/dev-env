@@ -1,6 +1,6 @@
 ---
 name: verify-dev-env
-description: Verify the dev-env KeePass bootstrap and Google Workspace MCP startup and Jira MCP registration in Claude and Codex, or build the Linux ARM64 workstation image with Docker or Podman. Use when checking the Dockerfile, its inputs, credentials setup, or MCP registration.
+description: Verify the dev-env KeePass bootstrap and Google Workspace MCP startup and Jira MCP registration in Claude and Codex, or build the Linux ARM64 or AMD64 workstation image with Docker or Podman. Use when checking the Dockerfile, its inputs, credentials setup, or MCP registration.
 ---
 
 # Verify dev-env
@@ -46,7 +46,7 @@ evidence directory containing setup and server logs.
 ## Image build
 
 Run `node verifications/scripts/build-image.ts docker` in the development
-container. The Linux ARM64 CI image job uses `podman` in place of `docker`.
+container. The native Linux ARM64 and AMD64 CI image jobs use `podman` in place of `docker`.
 The build reads its arguments from `.env.example`, inspects the image, and
 removes its temporary tag. Record the engine and evidence directory. Check
 `container-image/build.exit`, `image-id.txt` and `side-effects.txt` against the

@@ -1,3 +1,4 @@
+import { linuxArtifacts } from '../scripts/container/install-tools.ts';
 import { runCli } from './helpers/cli.ts';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -6,6 +7,22 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
+
+test('native Linux release assets use each publisher’s architecture naming', () => {
+  assert.deepEqual(linuxArtifacts('arm64'), {
+    deb: 'arm64',
+    machine: 'aarch64',
+    grpcurl: 'arm64',
+    openshift: 'linux-arm64',
+  });
+  assert.deepEqual(linuxArtifacts('x64'), {
+    deb: 'amd64',
+    machine: 'x86_64',
+    grpcurl: 'x86_64',
+    openshift: 'linux',
+  });
+  assert.throws(() => linuxArtifacts('arm'), /Unsupported Linux architecture/);
+});
 
 test('image verification retains inspection evidence and removes the temporary image', (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'dev-env-test-image-'));

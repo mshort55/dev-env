@@ -1,7 +1,16 @@
 import { runCli } from './helpers/cli.ts';
 import assert from 'node:assert/strict';
-import { execFile, execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFile, execFileSync, spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { test, type TestContext } from 'node:test';
@@ -20,7 +29,7 @@ test('post-create reports a failed setup step as exit 1', (t) => {
   assert.match(result.stderr, /sudo chown/);
 });
 
-function workstation(t: TestContext) {
+function workstation(t: TestContext, profile = 'dev') {
   const root = mkdtempSync(join(tmpdir(), 'dev-env-workstation-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const home = join(root, 'home');
@@ -37,7 +46,7 @@ function workstation(t: TestContext) {
     mkdirSync(dir, { recursive: true });
   }
   for (const path of [
-    '.devcontainer/dev/devcontainer.json',
+    `.devcontainer/${profile}/devcontainer.json`,
     'scripts/container',
     'scripts/lib',
     'scripts/commands/dev-keys.ts',
@@ -53,10 +62,13 @@ function workstation(t: TestContext) {
     npm_config_cache: join(root, 'npm-cache'),
     npm_config_offline: 'true',
     KEEPASS_DB_PATH: join(root, 'fixture.kdbx'),
+    DEV_ENV_HEADLESS: profile === 'headless' ? '1' : '',
   };
   writeFileSync(env.KEEPASS_DB_PATH, '');
-  writeFileSync(join(workspace, '.claude/settings.json'), '{"theme":"dark"}');
-  writeFileSync(join(workspace, '.claude/ccstatusline/settings.json'), '{"text":"fixture"}');
+  if (profile === 'dev') {
+    writeFileSync(join(workspace, '.claude/settings.json'), '{"theme":"dark"}');
+    writeFileSync(join(workspace, '.claude/ccstatusline/settings.json'), '{"text":"fixture"}');
+  }
   const cli = join(workspace, 'npm-clis');
   mkdirSync(join(cli, 'sample'), { recursive: true });
   writeFileSync(
@@ -102,7 +114,7 @@ appendFileSync(process.env.HOME + "/setup-steps", "${step}" + (process.argv[2] ?
   // An upgraded checkout can still contain a local copy of the retired Nox installer.
   writeFileSync(join(repo, 'scripts/setup-verification.sh'), 'exit 99\n');
   const config = JSON.parse(
-    readFileSync(join(repo, '.devcontainer/dev/devcontainer.json'), 'utf8'),
+    readFileSync(join(repo, '.devcontainer', profile, 'devcontainer.json'), 'utf8'),
   );
   writeFileSync(join(home, '.bashrc'), '# user customization\n');
   const result = spawnSync('bash', ['-ec', config.postCreateCommand], { env, encoding: 'utf8' });
@@ -111,7 +123,7 @@ appendFileSync(process.env.HOME + "/setup-steps", "${step}" + (process.argv[2] ?
 }
 
 test('container creation installs workspace settings and CLIs and loads credentials before MCP setup', (t) => {
-  const { home, workspace, bin, env } = workstation(t);
+  const { home, workspace, env } = workstation(t);
   assert.equal(readFileSync(join(home, '.claude/settings.json'), 'utf8'), '{"theme":"dark"}');
   assert.equal(
     readFileSync(join(home, '.config/ccstatusline/settings.json'), 'utf8'),
@@ -122,8 +134,6 @@ test('container creation installs workspace settings and CLIs and loads credenti
     'bootstrap-secrets',
     'setup-codex',
     'setup-jira-mcp',
-    'setup-google-workspace-mcp',
-    'setup-red-hat-documentation-mcp',
   ]);
   execFileSync(process.execPath, [join(env.DEV_ENV_DIR, 'scripts/container/post-create.ts')], {
     env,
@@ -133,7 +143,7 @@ test('container creation installs workspace settings and CLIs and loads credenti
     '# user customization\nsource "$DEV_ENV_DIR/scripts/container/shell-init.bash"\n',
   );
   // Skip keyring startup in this test; a separate Linux test exercises the real services.
-  writeFileSync(join(bin, 'flock'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  writeFileSync(join(env.DEV_ENV_DIR, 'scripts/container/keyring.ts'), '');
   const shell = execFileSync(
     'bash',
     ['-ec', '. "$HOME/.bashrc"; complete -p gh kubectl oc; command -v workspace-cli'],
@@ -143,6 +153,114 @@ test('container creation installs workspace settings and CLIs and loads credenti
     shell.trim().split('\n').at(-1),
     join(workspace, 'npm-clis/node_modules/.bin/workspace-cli'),
   );
+});
+
+test('headless creation and shell startup work without settings or unlocking credentials', (t) => {
+  const { home, env } = workstation(t, 'headless');
+  assert.equal(readFileSync(join(home, 'setup-steps'), 'utf8'), 'setup-codex\n');
+  assert.equal(existsSync(join(home, '.claude/settings.json')), false);
+  assert.equal(existsSync(join(home, '.config/ccstatusline/settings.json')), false);
+  const shell = execFileSync('bash', ['-ec', '. "$HOME/.bashrc"; command -v dev-keys'], {
+    env,
+    encoding: 'utf8',
+  });
+  assert.equal(shell.trim(), join(home, '.local/bin/dev-keys'));
+  assert.equal(existsSync(env.XDG_RUNTIME_DIR), false);
+});
+
+test('the headless profile keeps Docker-in-Docker pins and leaves the container running', () => {
+  const readConfig = (profile: string, name = 'devcontainer.json') =>
+    JSON.parse(readFileSync(join(source, '.devcontainer', profile, name), 'utf8'));
+  const headless = readConfig('headless');
+  const workstation = readConfig('dev');
+  assert.equal(headless.shutdownAction, 'none');
+  assert.equal(headless.waitFor, 'postCreateCommand');
+  assert.equal(headless.workspaceFolder, workstation.workspaceFolder);
+  assert.deepEqual(headless.features, workstation.features);
+  assert.deepEqual(
+    readConfig('headless', 'devcontainer-lock.json'),
+    readConfig('dev', 'devcontainer-lock.json'),
+  );
+});
+
+test('headless Compose preserves user mapping and requires explicit automation ownership', (t) => {
+  if (spawnSync('docker-compose', ['version']).status !== 0) return t.skip('No Docker Compose');
+  const cwd = mkdtempSync(join(tmpdir(), 'dev-env-compose-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  for (const path of ['.devcontainer', 'docker-compose.env-bridge.yml']) {
+    cpSync(join(source, path), join(cwd, path), { recursive: true });
+  }
+  cpSync(join(source, '.env.example'), join(cwd, '.env'));
+  const dir = join(cwd, '.devcontainer/headless');
+  const config = JSON.parse(readFileSync(join(dir, 'devcontainer.json'), 'utf8'));
+  const files = config.dockerComposeFile.flatMap((path: string) => ['-f', join(dir, path)]);
+  for (const owner of [undefined, 'managed']) {
+    const output = execFileSync('docker-compose', [...files, 'config', '--format', 'json'], {
+      cwd,
+      env: { HOME: cwd, PATH: process.env.PATH, DEV_ENV_HOME_OWNER: owner },
+      encoding: 'utf8',
+    });
+    const service = JSON.parse(output).services[config.service];
+    assert.equal(service.labels['io.home.fedora-dev'], owner ?? 'unmanaged');
+    assert.equal(service.environment.DEV_ENV_HEADLESS, '1');
+    assert.equal(service.environment.DEV_ENV_DIR, '/Repos/dev-env');
+    assert.equal(service.user, service.environment.USER);
+    assert.equal(service.userns_mode, 'keep-id');
+    assert.deepEqual(service.command, ['node', '/Repos/dev-env/scripts/container/headless.ts']);
+  }
+});
+
+test('headless shutdown signals the nested daemon and waits for clean exit', {
+  skip: !existsSync('/usr/bin/pidwait'),
+  timeout: 10_000,
+}, async (t) => {
+  const cwd = mkdtempSync(join(tmpdir(), 'dev-env-shutdown-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  // Restrict both procps commands to the fixture PID. Never run sudo or use the real Docker PID.
+  const selector = '-x -F /run/docker.pid dockerd';
+  for (const [tool, args, command] of [
+    ['sudo', `-n pkill -TERM ${selector}`, '/usr/bin/pkill -TERM'],
+    ['pidwait', selector, '/usr/bin/pidwait'],
+  ]) {
+    writeFileSync(
+      join(cwd, tool),
+      `#!/bin/sh
+[ "$*" = "${args}" ] || exit 2
+exec ${command} -x -F docker.pid dockerd
+`,
+      { mode: 0o700 },
+    );
+  }
+  const daemon = spawn(
+    process.execPath,
+    [
+      '-e',
+      `process.title = 'dockerd';
+       setInterval(() => {}, 1000);
+       process.once('SIGTERM', () => setTimeout(() => {
+         require('node:fs').writeFileSync('stopped', '');
+         process.exit(0);
+       }, 150));
+       console.log('ready');`,
+    ],
+    { cwd },
+  );
+  t.after(() => {
+    daemon.kill('SIGKILL');
+  });
+  await once(daemon.stdout, 'data');
+  writeFileSync(join(cwd, 'docker.pid'), `${daemon.pid}\n`);
+  const service = spawn(process.execPath, [join(source, 'scripts/container/headless.ts')], {
+    cwd,
+    env: { PATH: cwd },
+  });
+  t.after(() => {
+    service.kill('SIGKILL');
+  });
+  await once(service.stdout, 'data');
+  service.kill('SIGTERM');
+  assert.deepEqual(await once(service, 'exit'), [0, null]);
+  assert.ok(existsSync(join(cwd, 'stopped')));
 });
 
 test('two new terminals share one unlocked login collection', {

@@ -19,7 +19,7 @@ Preconditions:
 
 - Install the Node version pinned in `.env.example`. Image-only verification runs independently of the bootstrap fixture.
 - `.env.example` is the only env file the build reads. `.env` is not passed to the engine.
-- Docker is available inside the development container. CI explicitly selects Podman for the Mac host compatibility check.
+- Docker is available inside the development container. CI explicitly selects Podman for native Linux ARM64 and AMD64 builds.
 - The build needs network access. It downloads the packages and CLIs named in the Dockerfile.
 
 - **Build.** From the repo root, run `node verifications/scripts/build-image.ts docker`. Use `podman` in place of `docker` to reproduce the CI image job. The file is `.devcontainer/dev/Dockerfile`, the context is the repo root, and the tag is `dev-env:verify-<run-id-prefix>-<uuid>`. Read `container-image/build-args.txt` for the values the driver passed from `.env.example` for the Dockerfile’s declared arguments.
@@ -29,6 +29,6 @@ Preconditions:
 
 - `podman compose build` and `docker compose build` load `.env` when that file exists and tag the image `dev-env:latest`. This check does not call compose.
 - `HOST_*` values in `.env.example` are volume paths. They are not build args. Do not source `.env.example`; several of those lines interpolate `${HOME}`.
-- The Dockerfile installs linux-arm64 binaries. This check matches that architecture.
+- Run on a native ARM64 or AMD64 engine. The Dockerfile verifies the requested user ID and runs each architecture-specific tool during the build.
 - `scripts/container/post-create.ts` is not run, so npm CLIs, the Jira MCP package, and `workspace-mcp` are outside this proof.
 - The build log can be large. Keep `container-image/build.log` with the evidence. The driver removes its temporary image tag and retains the build log.

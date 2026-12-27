@@ -1,0 +1,9 @@
+services:
+  dev:
+    # keep-id alone can drop the supplementary docker group on Linux.
+    user: "${CONTAINER_USER}"
+    command: ["node", "${DEV_ENV_DIR}/scripts/container/headless.ts"]
+    labels:
+      io.home.fedora-dev: "${DEV_ENV_HOME_OWNER:-unmanaged}"
+    environment:
+      DEV_ENV_HEADLESS: "1"

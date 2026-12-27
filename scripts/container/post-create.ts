@@ -105,23 +105,25 @@ function main() {
   if (!repo) throw new Error('DEV_ENV_DIR is required');
   const home = homedir();
   const workspaceName = process.env.WORKSPACE_DIR_NAME;
+  const headless = process.env.DEV_ENV_HEADLESS === '1';
   process.chdir(repo);
 
   installRepoDependencies();
-  copyClaudeSettings(join('/', workspaceName || 'UbuntuSync'), home);
+  if (!headless) copyClaudeSettings(join('/', workspaceName || 'UbuntuSync'), home);
   refreshAptSources();
   installDevKeys(repo, home);
   installWorkspaceClis(home, workspaceName);
   // installJiraEnvironment(repo, home);
   installBashPreexec(home);
-  runSetupScript(repo, 'setup-jira-mcp.ts', 'claude');
-
-  const database = process.env.KEEPASS_DB_PATH;
-  if (database && statSync(database, { throwIfNoEntry: false })?.isFile()) {
-    runSetupScript(repo, 'bootstrap-secrets.ts');
+  if (!headless) {
+    runSetupScript(repo, 'setup-jira-mcp.ts', 'claude');
+    const database = process.env.KEEPASS_DB_PATH;
+    if (database && statSync(database, { throwIfNoEntry: false })?.isFile()) {
+      runSetupScript(repo, 'bootstrap-secrets.ts');
+    }
   }
   runSetupScript(repo, 'setup-codex.ts');
-  runSetupScript(repo, 'setup-jira-mcp.ts');
+  if (!headless) runSetupScript(repo, 'setup-jira-mcp.ts');
   // runSetupScript(repo, 'setup-google-workspace-mcp.ts');
   // runSetupScript(repo, 'setup-red-hat-documentation-mcp.ts');
 
